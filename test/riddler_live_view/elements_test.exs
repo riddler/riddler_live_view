@@ -10,6 +10,8 @@ defmodule RiddlerLiveView.ElementsTest do
   import Phoenix.Component
   import Phoenix.LiveViewTest, only: [rendered_to_string: 1]
 
+  alias Phoenix.LiveView.Diff
+  alias Phoenix.LiveView.Socket
   alias Riddler.Screens.Document
   alias RiddlerLiveView.Components
 
@@ -93,6 +95,40 @@ defmodule RiddlerLiveView.ElementsTest do
       )}
     </p>
     """
+  end
+
+  describe "elements/1 tracks each element by its key" do
+    # Mutation: key every element by its "key" alone, repeats and keyless ones included - goes red.
+    test "draws elements that repeat a key or carry none, as LiveView builds the diff" do
+      keyless = Map.delete(@text, "key")
+
+      screen =
+        screen([@email, @email, keyless, %{"type" => "text", "key" => 7, "text" => "Seven"}])
+
+      assigns = %{
+        screen: screen,
+        moves: @moves,
+        components: %{},
+        findings: [],
+        finding_text: %{},
+        time_zone: nil,
+        id_prefix: "riddler",
+        unknown_text: "x",
+        class: nil,
+        __changed__: nil
+      }
+
+      {diff, _prints, _components} =
+        Diff.render(
+          %Socket{},
+          Components.elements(assigns),
+          Diff.new_fingerprints(),
+          Diff.new_components()
+        )
+
+      assert diff[1][:k][:kc] == 4
+      assert inspect(diff) =~ "Seven"
+    end
   end
 
   describe "elements/1 with the kinds the package draws" do

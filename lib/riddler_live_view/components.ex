@@ -20,7 +20,10 @@ defmodule RiddlerLiveView.Components do
       the component for its kind, a host's own kinds through the host's
       components, and an element of a kind it cannot draw not at all; the
       "Elements of a kind the package does not draw" section says what then
-      happens to the screen's submit.
+      happens to the screen's submit. It tracks each element by its `"key"`,
+      so a screen drawn again with an element revealed or hidden does not
+      send again an element with a distinct string `"key"` that did not
+      change.
 
   `link/1` and `button/1` share their names with components a Phoenix
   application already has, `Phoenix.Component.link/1` and the `button/1` of
@@ -1544,7 +1547,7 @@ defmodule RiddlerLiveView.Components do
 
     assigns =
       assign(assigns,
-        items: List.wrap(screen["elements"]),
+        items: keyed(List.wrap(screen["elements"])),
         unknown: unknown |> Enum.filter(&is_binary/1) |> Enum.join(" "),
         notice_id:
           if(unknown != [], do: screen_id(assigns.id_prefix, screen["key"]) <> "-unknown"),
@@ -1562,7 +1565,8 @@ defmodule RiddlerLiveView.Components do
       {@notice}
     </p>
     <.element
-      :for={element <- @items}
+      :for={{key, element} <- @items}
+      :key={key}
       element={element}
       components={@components}
       moves={@moves}
@@ -1574,6 +1578,29 @@ defmodule RiddlerLiveView.Components do
     />
     """
   end
+
+  # Each element beside the key LiveView tracks it by, so that a re-present
+  # which reveals or hides an element draws only the elements that changed,
+  # and not every element after it. The key is the element's own `"key"`;
+  # an element without a usable one, or one whose key an earlier element
+  # already took, is keyed by its place instead, so no two share a key.
+  defp keyed(elements) do
+    {keyed, _seen} =
+      elements
+      |> Enum.with_index()
+      |> Enum.map_reduce(MapSet.new(), fn {element, index}, seen ->
+        key = unique_key(element, index, seen)
+        {{key, element}, MapSet.put(seen, key)}
+      end)
+
+    keyed
+  end
+
+  defp unique_key(%{"key" => key}, index, seen) when is_binary(key) do
+    if MapSet.member?(seen, key), do: {:place, index}, else: key
+  end
+
+  defp unique_key(_element, index, _seen), do: {:place, index}
 
   @doc """
   Answers the kinds of a screen's elements that neither the package nor the
