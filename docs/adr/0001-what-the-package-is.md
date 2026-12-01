@@ -643,3 +643,22 @@ email still in its input and the box still ticked; the patron presses it,
 and the host's `submit/2` is handed the outcome `card_linked`. A patron who
 unticks the box before pressing has the screen drawn without the button
 again, and a submit naming `card_linked` is refused.
+
+---
+
+Noted 2026-12-01. The amendment above headed "the Journey re-presents a
+screen for the visitor's unsent typing" says that a PIN the visitor has typed may be cleared when a
+re-present reveals or hides an element above the secret question. That
+sentence no longer holds as written. `RiddlerLiveView.Components.elements/1`
+now tracks each element by its `"key"`, and `RiddlerLiveView.Journey.render/1`
+no longer assigns the id prefix inside `render/1`, which marked every id
+changed on every render. A re-present that only reveals or hides an element
+before a secret question now sends nothing of the question's markup, as the
+test "a re-present that reveals an element above a secret question does not
+send it again" in `test/riddler_live_view/journey_test.exs` shows against the
+diff LiveView builds. A re-present that changes the secret question itself
+still draws it again, and may clear a typed PIN. That the browser keeps the
+typed value was reasoned from the diff and the client's skip of unchanged
+elements, and was not run in a browser. The draft never carries a value into
+a secret question, and a test pins it. The sentence is met by this note; no
+line above is edited.

@@ -234,8 +234,11 @@ defmodule RiddlerLiveView.Journey do
       `present/1`'s is, with the key of the screen drawn, is drawn in place
       of it, with the draft's values drawn in its questions so that no input
       that carries a value loses what the visitor typed; a secret question's
-      input carries none, so a typed PIN may be cleared when a re-present
-      changes what is drawn before it; a host kind's element is handed the
+      input carries none, but its element is drawn by its `"key"`, so a
+      re-present that reveals or hides an element before it does not draw
+      it again, and a typed PIN stays; a re-present that changes the
+      secret question itself draws it again, and may clear the PIN; a host
+      kind's element is handed the
       raw form value under its key as its `"value"`; the findings of an
       earlier refusal are not drawn again, since a draft is not validated;
     * an answer `{:error, :no_such_journey}` draws the refusal; any other
@@ -443,7 +446,6 @@ defmodule RiddlerLiveView.Journey do
     assigns =
       assign(assigns,
         state: assigns.answer && assigns.answer["state"],
-        prefix: assigns.id_prefix || assigns.id,
         change: if(assigns[:re_present], do: "change")
       )
 
@@ -468,7 +470,7 @@ defmodule RiddlerLiveView.Journey do
           findings={@findings}
           finding_text={@finding_text}
           refusals={@refusals}
-          id_prefix={@prefix}
+          id_prefix={@id_prefix || @id}
         >
           <Components.elements
             screen={@answer["screen"]}
@@ -478,7 +480,7 @@ defmodule RiddlerLiveView.Journey do
             finding_text={@finding_text}
             unknown_text={@unknown_text}
             time_zone={@time_zone}
-            id_prefix={@prefix}
+            id_prefix={@id_prefix || @id}
           />
         </Components.frame>
         <Components.back screen={@answer["screen"]} moves={@answer["moves"]} target={@myself} />

@@ -16,6 +16,7 @@ defmodule RiddlerLiveView.JourneyTest do
   import Phoenix.LiveViewTest, only: [rendered_to_string: 1]
 
   alias Phoenix.LiveComponent.CID
+  alias Phoenix.LiveView.Diff
   alias Phoenix.LiveView.Socket
   alias Plug.Conn.Query
   alias Riddler.Journey.Scope
@@ -1598,6 +1599,127 @@ defmodule RiddlerLiveView.JourneyTest do
 
       assert html =~ ~s(value="ada@example.org")
       assert html =~ ~r/<input type="checkbox"[^>]*checked/
+    end
+
+    # A branch library's sign-up where a note about a held card is drawn
+    # above the PIN only once the patron ticks the box above it.
+    @pin_below %{
+      "schema_version" => 2,
+      "id" => "card_note",
+      "screens" => [
+        %{
+          "key" => "card_note",
+          "title" => "Your library card",
+          "elements" => [
+            %{
+              "type" => "boolean_question",
+              "key" => "holds_card",
+              "label" => "I already hold a card at another branch"
+            },
+            %{
+              "type" => "text",
+              "key" => "held_note",
+              "text" => "We will link your other card.",
+              "condition" => "responses.holds_card == true"
+            },
+            %{
+              "type" => "secret_question",
+              "key" => "card_pin",
+              "label" => "Choose a PIN for your card"
+            },
+            %{
+              "type" => "button",
+              "key" => "new_card",
+              "label" => "Get a new card",
+              "outcome" => "card_requested"
+            }
+          ]
+        }
+      ]
+    }
+
+    defp mount_pin_below do
+      put_engine("J-9", %{
+        document: Document.admit(@pin_below),
+        status: {:screen, "card_note"},
+        root: %{}
+      })
+
+      mount_journey(%{journey: "J-9", re_present: &RegistrationHost.re_present/2})
+    end
+
+    # What LiveView sends the browser for `after_socket`, given it already
+    # sent `before_socket`: the diff of the second render against the first.
+    defp sent(before_socket, after_socket) do
+      render = fn socket, changed ->
+        socket.assigns |> Map.put(:__changed__, changed) |> Journey.render()
+      end
+
+      {_full, prints, components} =
+        Diff.render(
+          %Socket{},
+          render.(before_socket, nil),
+          Diff.new_fingerprints(),
+          Diff.new_components()
+        )
+
+      {diff, _prints, _components} =
+        Diff.render(
+          %Socket{},
+          render.(after_socket, after_socket.assigns.__changed__),
+          prints,
+          components
+        )
+
+      diff
+    end
+
+    # Mutation: iterate the elements without a key, as before - goes red.
+    test "a re-present that reveals an element above a secret question does not send it again" do
+      socket = mount_pin_below()
+      settled = put_in(socket.assigns.__changed__, %{})
+
+      typed = %{
+        "riddler-screen" => "card_note",
+        "holds_card" => "true",
+        "riddler-password" => %{"card_pin" => @sentinel}
+      }
+
+      revealed = event(settled, "change", typed)
+
+      assert html(revealed) =~ "We will link your other card."
+      assert_received {:host, :re_present, "J-9", %{"responses" => %{"holds_card" => true}}}
+
+      diff = sent(settled, revealed)
+
+      assert inspect(diff) =~ "We will link your other card."
+      refute inspect(diff) =~ "card_pin"
+      refute inspect(diff) =~ "Choose a PIN"
+      refute inspect(diff) =~ @sentinel
+      refute html(revealed) =~ @sentinel
+    end
+
+    # Mutation: let the draft's value overlay a secret question - goes red.
+    test "never draws a draft's value in a secret question the host's answer carries" do
+      socket = mount_choice()
+
+      {:ok, held} =
+        Riddler.Journey.present(Document.admit(@card_choice), {:screen, "card_choice"}, %{})
+
+      # A host answer whose question under the draft's key is a secret one.
+      secret = %{"type" => "secret_question", "key" => "reminder_email", "label" => "PIN"}
+
+      held =
+        update_in(held, ["screen", "elements"], fn [_email | rest] -> [secret | rest] end)
+
+      Process.put({:misbehave, :re_present}, {:answer, {:ok, held}})
+      socket = event(socket, "change", Map.put(@linking, "reminder_email", @sentinel))
+
+      [drawn | _rest] = socket.assigns.answer["screen"]["elements"]
+      assert drawn["type"] == "secret_question"
+      refute Map.has_key?(drawn, "value")
+      refute inspect(socket.assigns) =~ @sentinel
+      refute html(socket) =~ @sentinel
     end
 
     # Mutation: draw a re-presented screen of another key - goes red.
