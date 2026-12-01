@@ -662,3 +662,25 @@ typed value was reasoned from the diff and the client's skip of unchanged
 elements, and was not run in a browser. The draft never carries a value into
 a secret question, and a test pins it. The sentence is met by this note; no
 line above is edited.
+
+---
+
+Noted 2026-12-01. Two sentences of this record do not hold, and the code
+never did what they say. Decision 3's table, first row, "before a start,
+with the scope the Journey is to be started under | `:present` | `start/2`
+is called", says the Journey asks the access module before `start/2` is
+called. Decision 2's sentence "asks `Riddler.Journey.Access.check/4` before
+each of them" says the Journey asks before each of the host's callbacks,
+`start/2` among them. At `dea62f7` the package never calls `start/2`: no
+function of `lib/` calls it. A host starts a Journey from its own code before
+it embeds the component, and asks the access module itself, with the scope
+the Journey is to be started under, as `docs/guides/scope-a-path.md` says
+at that commit ("The package never calls `start/2`"). The first row and
+that sentence are superseded to that extent. The other three rows hold:
+`RiddlerLiveView.Journey` asks `:present` on mount and in `handle_event/3`
+for `"change"`, `:submit` in `handle_event/3` for `"submit"` and `:back` in
+`handle_event/3` for `"back"`, each before the host callback it guards.
+The Consequences bullet that reads "0.8.0 or later" also differs from
+`mix.exs`, which requires `{:riddler, "~> 0.9"}`, the first release whose
+presented screen carries the `image`, `divider` and `link` elements and a
+text's `style`; the floor is 0.9. No line above is edited.
