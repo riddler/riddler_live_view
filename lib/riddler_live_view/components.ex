@@ -80,8 +80,10 @@ defmodule RiddlerLiveView.Components do
       carries one, and `data-riddler-align` and `data-riddler-justify` on a
       row, whose values are its `"align"` and `"justify"` where it carries
       them;
-    * `data-riddler-weight` on the markup of an element of a row, whose
-      value is the element's `"weight"` where it carries one;
+    * `data-riddler-weight` on the markup of any element that carries a
+      `"weight"` above zero, whose value is that weight; riddler presents a
+      weight only on an element of a row, so in a presented answer only
+      such an element carries it;
     * `data-riddler-accessible-description` on the hidden text of an
       element's accessible description;
     * `data-riddler-back` on the Back control;
