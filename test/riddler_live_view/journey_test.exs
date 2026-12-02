@@ -113,6 +113,42 @@ defmodule RiddlerLiveView.JourneyTest do
     ]
   }
 
+  # The library's own element kind, in the set a host passes riddler to have
+  # it admitted and presented: riddler presents a screen showing a kind no
+  # set the call names holds as a waiting answer, not as the screen.
+  defmodule RatingKinds do
+    @moduledoc false
+    @behaviour Riddler.Screens.TypeSet
+
+    @impl true
+    def name, do: "library.ratings/1"
+
+    @impl true
+    def types, do: %{"rating_question" => RatingKinds.Rating}
+
+    @impl true
+    def schema("rating_question"), do: %{"type" => "object"}
+  end
+
+  defmodule RatingKinds.Rating do
+    @moduledoc false
+    @behaviour Riddler.Screens.Type
+
+    @impl true
+    def fields, do: %{required: [], optional: [:label]}
+
+    @impl true
+    def validate(_element), do: []
+  end
+
+  # The rating screen, presented to a client that supports the library's set
+  # beside riddler's own.
+  @rating_status {:screen, "branch_rating",
+                  %{
+                    "sets" => [RatingKinds],
+                    "supports" => ["riddler.screens/1", "library.ratings/1"]
+                  }}
+
   defmodule RegistrationHost do
     @behaviour Riddler.Journey.Host
 
@@ -327,7 +363,7 @@ defmodule RiddlerLiveView.JourneyTest do
   end
 
   setup do
-    document = Document.admit(@document)
+    document = Document.admit(@document, sets: [RatingKinds])
     put_engine("J-1", %{document: document, status: {:screen, "patron_details"}, root: %{}})
     %{document: document}
   end
@@ -412,7 +448,7 @@ defmodule RiddlerLiveView.JourneyTest do
       assert html =~ ~s(class="riddler-journey signup-journey")
       assert html =~ "Check it."
 
-      set_status("J-1", {:screen, "branch_rating"})
+      set_status("J-1", @rating_status)
       html = mount_journey(%{unknown_text: "Ask at the desk."}) |> html()
 
       assert html =~ ~s(data-riddler-unknown="rating_question")
@@ -577,7 +613,7 @@ defmodule RiddlerLiveView.JourneyTest do
 
     # Mutation: skip the unknown_kinds/2 check on a submit - goes red.
     test "refuses a screen carrying an element nothing draws" do
-      set_status("J-1", {:screen, "branch_rating"})
+      set_status("J-1", @rating_status)
       socket = mount_journey()
 
       params = %{"riddler-screen" => "branch_rating", "outcome" => "rated", "branch_stars" => "5"}
@@ -588,7 +624,7 @@ defmodule RiddlerLiveView.JourneyTest do
     end
 
     test "hands on a host kind's value where the component map names the kind" do
-      set_status("J-1", {:screen, "branch_rating"})
+      set_status("J-1", @rating_status)
 
       stars = fn assigns ->
         Phoenix.HTML.raw("<p class=\"stars\">#{assigns.element["key"]}</p>")
@@ -1784,6 +1820,195 @@ defmodule RiddlerLiveView.JourneyTest do
       for bad <- [fn _draft -> :ok end, RegistrationHost, "re_present"] do
         assert_raise ArgumentError, ~r/:re_present/, fn -> mount_choice(%{re_present: bad}) end
       end
+    end
+  end
+
+  describe "a screen whose elements are a tree" do
+    # A branch library's sign-up as riddler 0.10.0 presents it to a client
+    # that supports group and row: the questions and the button sit in a
+    # titled group, the PIN in a row beside a note shown only once the patron
+    # ticks the box above it.
+    @card_tree %{
+      "schema_version" => 2,
+      "id" => "card_tree",
+      "screens" => [
+        %{
+          "key" => "card_tree",
+          "title" => "Your library card",
+          "elements" => [
+            %{
+              "type" => "group",
+              "key" => "card_group",
+              "title" => "Your card",
+              "elements" => [
+                %{
+                  "type" => "boolean_question",
+                  "key" => "holds_card",
+                  "label" => "I already hold a card at another branch"
+                },
+                %{
+                  "type" => "row",
+                  "key" => "pin_row",
+                  "elements" => [
+                    %{
+                      "type" => "text",
+                      "key" => "held_note",
+                      "text" => "We will link your other card.",
+                      "condition" => "responses.holds_card == true",
+                      "weight" => 1
+                    },
+                    %{
+                      "type" => "secret_question",
+                      "key" => "card_pin",
+                      "label" => "Choose a PIN for your card",
+                      "weight" => 2
+                    }
+                  ]
+                },
+                %{
+                  "type" => "button",
+                  "key" => "new_card",
+                  "label" => "Get a new card",
+                  "outcome" => "card_requested"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+
+    defp mount_tree(assigns \\ %{}) do
+      put_engine("J-7", %{
+        document: Document.admit(@card_tree),
+        status: {:screen, "card_tree", %{"supports" => ["riddler.screens/2"]}},
+        root: %{}
+      })
+
+      mount_journey(Map.merge(%{journey: "J-7"}, assigns))
+    end
+
+    # Mutation: read the responses from the screen's own list alone - goes red.
+    test "hands the host the response of every question and the outcome of a button inside a group" do
+      socket = mount_tree()
+      html = html(socket)
+
+      assert html =~ ~s(<fieldset class="riddler-group" data-riddler-element="group")
+      assert html =~ ~s(data-riddler-element="row")
+
+      params = %{
+        "riddler-screen" => "card_tree",
+        "outcome" => "card_requested",
+        "holds_card" => "true",
+        "riddler-password" => %{"card_pin" => "4321"}
+      }
+
+      event(socket, "submit", params)
+
+      assert_received {:host, :submit, "J-7",
+                       %{
+                         "outcome" => "card_requested",
+                         "responses" => %{"holds_card" => true, "card_pin" => "4321"}
+                       }}
+    end
+
+    # Mutation: find the pressed button on the screen's own list alone - goes red.
+    test "refuses an outcome no button of the tree raises, and accepts one a nested button does" do
+      socket = mount_tree()
+
+      refused =
+        event(socket, "submit", %{"riddler-screen" => "card_tree", "outcome" => "card_linked"})
+
+      refute_received {:host, :submit, _journey, _submit}
+      assert refused.assigns == socket.assigns
+
+      event(socket, "submit", %{"riddler-screen" => "card_tree", "outcome" => "card_requested"})
+      assert_received {:host, :submit, "J-7", %{"outcome" => "card_requested"}}
+    end
+
+    # Mutation: key a group's or a row's elements by their place - goes red.
+    test "a re-present that reveals an element beside a secret question in a row does not send it again" do
+      socket = mount_tree(%{re_present: &RegistrationHost.re_present/2})
+      settled = put_in(socket.assigns.__changed__, %{})
+
+      typed = %{
+        "riddler-screen" => "card_tree",
+        "holds_card" => "true",
+        "riddler-password" => %{"card_pin" => @sentinel}
+      }
+
+      revealed = event(settled, "change", typed)
+
+      assert html(revealed) =~ "We will link your other card."
+      assert_received {:host, :re_present, "J-7", %{"responses" => responses}}
+      assert responses == %{"holds_card" => true}
+
+      sent_text = settled |> sent(revealed) |> inspect(limit: :infinity)
+
+      assert sent_text =~ "We will link your other card."
+      refute sent_text =~ "card_pin"
+      refute sent_text =~ "Choose a PIN"
+      refute sent_text =~ @sentinel
+      refute html(revealed) =~ @sentinel
+    end
+
+    # Mutation: leave a group's elements out of the draft's values - goes red.
+    test "draws a draft's values in the questions inside a group, and never a secret's" do
+      socket = mount_tree(%{re_present: &RegistrationHost.re_present/2})
+
+      # A host answer presented without the draft, so every value drawn is
+      # the one the component puts in from the draft, not riddler's.
+      {:ok, held} =
+        Riddler.Journey.present(
+          Document.admit(@card_tree),
+          {:screen, "card_tree", %{"supports" => ["riddler.screens/2"]}},
+          %{}
+        )
+
+      Process.put({:misbehave, :re_present}, {:answer, {:ok, held}})
+
+      typed = %{
+        "riddler-screen" => "card_tree",
+        "holds_card" => "true",
+        "riddler-password" => %{"card_pin" => @sentinel}
+      }
+
+      revealed = event(socket, "change", typed)
+      [group] = revealed.assigns.answer["screen"]["elements"]
+      [holds, row, _button] = group["elements"]
+
+      assert holds["value"] == true
+      assert [pin] = row["elements"]
+      refute Map.has_key?(pin, "value")
+      assert html(revealed) =~ ~r/<input type="checkbox"[^>]*checked/
+    end
+
+    # Mutation: let a group whose elements are not a list pass the shape check - goes red.
+    test "keeps what is drawn for a host answer whose group holds no list of elements" do
+      socket = mount_tree()
+
+      {:ok, answer} =
+        Riddler.Journey.present(
+          Document.admit(@card_tree),
+          {:screen, "card_tree", %{"supports" => ["riddler.screens/2"]}},
+          %{}
+        )
+
+      bad = put_in(answer, ["screen", "elements", Access.at(0), "elements"], "none")
+      Process.put({:misbehave, :submit}, {:answer, {:ok, bad}})
+
+      log =
+        capture_log(fn ->
+          kept =
+            event(socket, "submit", %{
+              "riddler-screen" => "card_tree",
+              "outcome" => "card_requested"
+            })
+
+          assert kept.assigns.answer == socket.assigns.answer
+        end)
+
+      assert log =~ "the host's submit/2 answered outside its contract"
     end
   end
 end

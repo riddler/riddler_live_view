@@ -13,17 +13,19 @@ defmodule RiddlerLiveView.Components do
     * One component per element kind, named for the kind it renders:
       `heading/1`, `text/1`, `image/1`, `divider/1`, `link/1`,
       `text_question/1`, `secret_question/1`, `choice_question/1`,
-      `boolean_question/1` and `button/1`.
+      `boolean_question/1`, `button/1`, `group/1` and `row/1`.
     * `back/1` draws the Back control where the answer's `"moves"` let the
       visitor go back.
     * `elements/1` draws every element of a screen, in order, each through
       the component for its kind, a host's own kinds through the host's
       components, and an element of a kind it cannot draw not at all; the
       "Elements of a kind the package does not draw" section says what then
-      happens to the screen's submit. It tracks each element by its `"key"`,
-      so a screen drawn again with an element revealed or hidden does not
-      send again an element with a distinct string `"key"` that did not
-      change.
+      happens to the screen's submit. A group or a row is drawn where the
+      answer puts it, with its own elements inside it, drawn the same way.
+      It tracks each element by its `"key"`, inside a group or a row as on
+      the screen's own list, so a screen drawn again with an element
+      revealed or hidden does not send again an element with a distinct
+      string `"key"` that did not change.
 
   `link/1` and `button/1` share their names with components a Phoenix
   application already has, `Phoenix.Component.link/1` and the `button/1` of
@@ -40,7 +42,7 @@ defmodule RiddlerLiveView.Components do
       the element's kind, the `"type"` the answer gives it (`"heading"`,
       `"text"`, `"image"`, `"divider"`, `"link"`, `"text_question"`,
       `"secret_question"`, `"choice_question"`, `"boolean_question"`,
-      `"button"`);
+      `"button"`, `"group"`, `"row"`);
     * `data-riddler-key` on the markup of each element, whose value is the
       element's `"key"`;
     * `data-riddler-screen` on the frame, whose value is the screen's
@@ -51,7 +53,8 @@ defmodule RiddlerLiveView.Components do
     * `data-riddler-label`, `data-riddler-input`, `data-riddler-help` and
       `data-riddler-held` on a question's label, its input, its help and
       the paragraph that says a secret question's value is held;
-    * `data-riddler-legend` on a choice question's legend, and
+    * `data-riddler-legend` on a choice question's legend and on a titled
+      group's, and
       `data-riddler-option` on each of its options, whose value is the
       option's `"value"`;
     * `data-riddler-select` on a choice question, `"one"` or `"many"`, and
@@ -73,6 +76,12 @@ defmodule RiddlerLiveView.Components do
       are its `"size"` and `"fit"` where it carries them, and
       `data-riddler-style` on a link, whose value is its `"style"` where it
       carries one;
+    * `data-riddler-style` on a group, whose value is its `"style"` where it
+      carries one, and `data-riddler-align` and `data-riddler-justify` on a
+      row, whose values are its `"align"` and `"justify"` where it carries
+      them;
+    * `data-riddler-weight` on the markup of an element of a row, whose
+      value is the element's `"weight"` where it carries one;
     * `data-riddler-accessible-description` on the hidden text of an
       element's accessible description;
     * `data-riddler-back` on the Back control;
@@ -87,6 +96,15 @@ defmodule RiddlerLiveView.Components do
 
   A secret question's input never carries a value: no `value` attribute,
   whatever the element carries, and `autocomplete="off"`.
+
+  A group is a `<fieldset>` opening on a `<legend>` with its title where it
+  has one, and a `<div>` where it has none; a row is a `<div>` that adds no
+  role. Both draw their elements inside them in the answer's order, so a
+  visitor reads them, and reaches their controls, in that order whatever
+  the host's stylesheet does with a row. The package ships no stylesheet,
+  so a row's elements stand one after another until a host's stylesheet
+  sets them side by side, reading `data-riddler-align`,
+  `data-riddler-justify` and `data-riddler-weight` as it chooses.
 
   A text's `"style"` is drawn as a class, `riddler-text-body` or
   `riddler-text-caption`, so a host's stylesheet can set a caption apart. An
@@ -103,9 +121,9 @@ defmodule RiddlerLiveView.Components do
 
     * the label is that node's `aria-label`: the `<h1>` to `<h6>` of a
       heading, the `<img>` of an image, the `<hr>` of a divider, the `<a>` of
-      a link, the `<button>` of a button, and the `<input>` or `<textarea>`
-      of a text, secret or boolean question, not the `<div>` around it,
-      which has no role to name;
+      a link, the `<button>` of a button, the `<fieldset>` of a titled
+      group, and the `<input>` or `<textarea>` of a text, secret or boolean
+      question, not the `<div>` around it, which has no role to name;
     * a choice question's label is its `<fieldset>`'s `aria-label`, the
       name of the group its options sit in, since each option keeps its own
       label; where the options are drawn as a `<select>` or a search input,
@@ -122,7 +140,8 @@ defmodule RiddlerLiveView.Components do
 
   A text draws no `aria-label`: its node is a paragraph, which ARIA does not
   let an author name, and an assistive technology reads its text. Its
-  description is drawn and named all the same.
+  description is drawn and named all the same. So do an untitled group and
+  a row, whose node is a `<div>` with no role.
 
   An image's `"alt"` stays its `alt`. Where the image carries a label too, the
   label is its `aria-label`, which an assistive technology reads in place of
@@ -158,7 +177,8 @@ defmodule RiddlerLiveView.Components do
     * the frame draws, above the elements, every finding that names no
       question of the screen: one with no `element_key`, and one whose
       `element_key` is not the key of a question among the screen's
-      `"elements"`, and names them in its `<section>`'s `aria-describedby`.
+      `"elements"`, inside a group or a row included, and names them in its
+      `<section>`'s `aria-describedby`.
 
   A finding is a paragraph that can take focus, `tabindex="-1"`, and is
   never in the tab order. The text drawn is the finding's
@@ -242,7 +262,11 @@ defmodule RiddlerLiveView.Components do
 
   @finding_fallback "This could not be accepted."
 
-  @element_types ~w(heading text image divider link text_question secret_question choice_question boolean_question button)
+  @element_types ~w(heading text image divider link text_question secret_question choice_question boolean_question button group row)
+
+  # The kinds that hold elements of their own, drawn where the answer puts
+  # them with their elements inside.
+  @containers ~w(group row)
 
   @unknown_fallback "Part of this screen cannot be shown here, so it cannot be sent."
 
@@ -415,6 +439,7 @@ defmodule RiddlerLiveView.Components do
       class={["riddler-heading" | List.wrap(@class)]}
       data-riddler-element="heading"
       data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
       aria-label={@accessible.label}
       aria-describedby={@accessible.description_id}
     >
@@ -458,6 +483,7 @@ defmodule RiddlerLiveView.Components do
       class={["riddler-text", @style_class | List.wrap(@class)]}
       data-riddler-element="text"
       data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
       aria-describedby={@accessible.description_id}
     >
       {@element["text"]}
@@ -513,6 +539,7 @@ defmodule RiddlerLiveView.Components do
       class={["riddler-image" | List.wrap(@class)]}
       data-riddler-element="image"
       data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
       data-riddler-size={@size}
       data-riddler-fit={@fit}
       aria-label={@accessible.label}
@@ -547,6 +574,7 @@ defmodule RiddlerLiveView.Components do
       class={["riddler-divider" | List.wrap(@class)]}
       data-riddler-element="divider"
       data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
       aria-label={@accessible.label}
       aria-describedby={@accessible.description_id}
     /><.accessible_description accessible={@accessible} />
@@ -600,6 +628,7 @@ defmodule RiddlerLiveView.Components do
       class={["riddler-link" | List.wrap(@class)]}
       data-riddler-element="link"
       data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
       data-riddler-style={@style}
       aria-label={@accessible.label}
       aria-describedby={@accessible.description_id}
@@ -775,6 +804,7 @@ defmodule RiddlerLiveView.Components do
       class={["riddler-text-question" | List.wrap(@class)]}
       data-riddler-element="text_question"
       data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
       data-riddler-style={@style}
     >
       <label for={@input_id} class="riddler-label" data-riddler-label>{@element["label"]}</label>
@@ -915,6 +945,7 @@ defmodule RiddlerLiveView.Components do
       class={["riddler-secret-question" | List.wrap(@class)]}
       data-riddler-element="secret_question"
       data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
     >
       <label for={@input_id} class="riddler-label" data-riddler-label>{@element["label"]}</label>
       <input
@@ -1091,6 +1122,7 @@ defmodule RiddlerLiveView.Components do
       class={["riddler-choice-question" | List.wrap(@class)]}
       data-riddler-element="choice_question"
       data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
       data-riddler-select={if(@many, do: "many", else: "one")}
       data-riddler-min-selections={@min_selections}
       data-riddler-max-selections={@max_selections}
@@ -1286,6 +1318,7 @@ defmodule RiddlerLiveView.Components do
       class={["riddler-boolean-question" | List.wrap(@class)]}
       data-riddler-element="boolean_question"
       data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
     >
       <input
         type="checkbox"
@@ -1395,12 +1428,282 @@ defmodule RiddlerLiveView.Components do
       class={["riddler-button" | List.wrap(@class)]}
       data-riddler-element="button"
       data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
       data-riddler-outcome={@element["outcome"]}
       data-riddler-validates={to_string(@validates)}
       data-riddler-style={@style}
     >
       {@element["label"]}
     </button><.accessible_description :if={@shown} accessible={@accessible} />
+    """
+  end
+
+  @doc """
+  Renders a `group` element: its elements, one after another, under its
+  title.
+
+  A group whose `"title"` is a non-blank string is a `<fieldset>` that opens
+  on a `<legend>` carrying the title, so the title names the run of elements
+  it heads. A group with no title, or a blank one, is a `<div>`, which adds
+  no role. Its `"style"`, where it carries one, is drawn as
+  `data-riddler-style`, a hint a host's stylesheet may read (riddler names
+  `card` and `plain`); the package draws every style the same.
+
+  Its elements are drawn inside it in the order the answer gives them, each
+  through the component for its kind, as `elements/1` draws a screen's, a
+  group or a row among them. Nothing reorders them, so the order a visitor
+  reads them in and reaches their controls in is the answer's.
+
+  An accessible label is drawn as the `<fieldset>`'s `aria-label`; a `<div>`
+  takes no name, so an untitled group draws none. An accessible description
+  is drawn and named either way, as the module's "Accessible label and
+  description" section says.
+
+  Raises `ArgumentError` for a component map `elements/1` refuses.
+  """
+  attr(:element, :map,
+    required: true,
+    doc:
+      "A `group` element of the answer: its `\"key\"` and `\"elements\"` and, where present, `\"title\"` and `\"style\"`."
+  )
+
+  attr(:moves, :map,
+    required: true,
+    doc: "The answer's `\"moves\"`: which buttons among its elements are drawn."
+  )
+
+  attr(:components, :map,
+    default: %{},
+    doc:
+      "The component map: for each of the host's own element types, the host's function component that draws it."
+  )
+
+  attr(:findings, :list,
+    default: [],
+    doc:
+      "The findings of a refused submit, `Riddler.Finding` structs or their wire form, passed to every question among its elements."
+  )
+
+  attr(:finding_text, :map,
+    default: %{},
+    doc:
+      "The text drawn, by finding code, for a finding whose author wrote no message, passed to every question among its elements."
+  )
+
+  attr(:time_zone, :string,
+    default: nil,
+    doc:
+      "The visitor's time zone, passed to every text question among its elements, as `text_question/1` describes it."
+  )
+
+  attr(:blocked_by, :string,
+    default: nil,
+    doc:
+      "The `id` of a notice saying why the screen cannot be submitted, passed to every button among its elements."
+  )
+
+  attr(:id_prefix, :string,
+    default: "riddler",
+    doc:
+      "The prefix of every `id` the component derives, `\"riddler\"` unless the host passes one; two Journeys on one page each pass their own."
+  )
+
+  attr(:class, :any, default: nil, doc: "Classes added to the group's own.")
+
+  @spec group(map()) :: Phoenix.LiveView.Rendered.t()
+  def group(assigns) do
+    check_components!(assigns.components)
+    style = assigns.element["style"]
+
+    assigns =
+      assign(assigns,
+        title: present_text(assigns.element["title"]),
+        style: if(is_binary(style), do: style),
+        accessible: accessible(assigns.element, assigns.id_prefix)
+      )
+
+    ~H"""
+    <fieldset
+      :if={@title}
+      class={["riddler-group" | List.wrap(@class)]}
+      data-riddler-element="group"
+      data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
+      data-riddler-style={@style}
+      aria-label={@accessible.label}
+      aria-describedby={@accessible.description_id}
+    >
+      <legend class="riddler-legend" data-riddler-legend>{@title}</legend>
+      <.children
+        elements={children_of(@element)}
+        components={@components}
+        moves={@moves}
+        findings={@findings}
+        finding_text={@finding_text}
+        time_zone={@time_zone}
+        blocked_by={@blocked_by}
+        id_prefix={@id_prefix}
+      />
+    </fieldset><div
+      :if={!@title}
+      class={["riddler-group" | List.wrap(@class)]}
+      data-riddler-element="group"
+      data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
+      data-riddler-style={@style}
+      aria-describedby={@accessible.description_id}
+    >
+      <.children
+        elements={children_of(@element)}
+        components={@components}
+        moves={@moves}
+        findings={@findings}
+        finding_text={@finding_text}
+        time_zone={@time_zone}
+        blocked_by={@blocked_by}
+        id_prefix={@id_prefix}
+      />
+    </div><.accessible_description accessible={@accessible} />
+    """
+  end
+
+  @doc """
+  Renders a `row` element: a `<div>` holding its elements, which a host's
+  stylesheet may set side by side.
+
+  The row adds no role and no name: it is an arrangement, and a visitor
+  reads its elements as if they stood one after another. Its `"align"` and
+  `"justify"`, where it carries them, are drawn as `data-riddler-align` and
+  `data-riddler-justify`, and each element of the row that carries a
+  `"weight"` draws it as `data-riddler-weight` on its own markup; the
+  package ships no stylesheet, so each is a hint for the host's.
+
+  Its elements are drawn inside it in the order the answer gives them, each
+  through the component for its kind, as `elements/1` draws a screen's.
+  Nothing reorders them, so the order a visitor reads them in and reaches
+  their controls in is the answer's, however the host's stylesheet lays
+  them out.
+
+  A `<div>` takes no name, so a row draws no `aria-label`. An accessible
+  description is drawn and named, as the module's "Accessible label and
+  description" section says.
+
+  Raises `ArgumentError` for a component map `elements/1` refuses.
+  """
+  attr(:element, :map,
+    required: true,
+    doc:
+      "A `row` element of the answer: its `\"key\"` and `\"elements\"` and, where present, `\"align\"` and `\"justify\"`."
+  )
+
+  attr(:moves, :map,
+    required: true,
+    doc: "The answer's `\"moves\"`: which buttons among its elements are drawn."
+  )
+
+  attr(:components, :map,
+    default: %{},
+    doc:
+      "The component map: for each of the host's own element types, the host's function component that draws it."
+  )
+
+  attr(:findings, :list,
+    default: [],
+    doc:
+      "The findings of a refused submit, `Riddler.Finding` structs or their wire form, passed to every question among its elements."
+  )
+
+  attr(:finding_text, :map,
+    default: %{},
+    doc:
+      "The text drawn, by finding code, for a finding whose author wrote no message, passed to every question among its elements."
+  )
+
+  attr(:time_zone, :string,
+    default: nil,
+    doc:
+      "The visitor's time zone, passed to every text question among its elements, as `text_question/1` describes it."
+  )
+
+  attr(:blocked_by, :string,
+    default: nil,
+    doc:
+      "The `id` of a notice saying why the screen cannot be submitted, passed to every button among its elements."
+  )
+
+  attr(:id_prefix, :string,
+    default: "riddler",
+    doc:
+      "The prefix of every `id` the component derives, `\"riddler\"` unless the host passes one; two Journeys on one page each pass their own."
+  )
+
+  attr(:class, :any, default: nil, doc: "Classes added to the row's own.")
+
+  @spec row(map()) :: Phoenix.LiveView.Rendered.t()
+  def row(assigns) do
+    check_components!(assigns.components)
+    align = assigns.element["align"]
+    justify = assigns.element["justify"]
+
+    assigns =
+      assign(assigns,
+        align: if(is_binary(align), do: align),
+        justify: if(is_binary(justify), do: justify),
+        accessible: accessible(assigns.element, assigns.id_prefix)
+      )
+
+    ~H"""
+    <div
+      class={["riddler-row" | List.wrap(@class)]}
+      data-riddler-element="row"
+      data-riddler-key={@element["key"]}
+      data-riddler-weight={weight(@element)}
+      data-riddler-align={@align}
+      data-riddler-justify={@justify}
+      aria-describedby={@accessible.description_id}
+    >
+      <.children
+        elements={children_of(@element)}
+        components={@components}
+        moves={@moves}
+        findings={@findings}
+        finding_text={@finding_text}
+        time_zone={@time_zone}
+        blocked_by={@blocked_by}
+        id_prefix={@id_prefix}
+      />
+    </div><.accessible_description accessible={@accessible} />
+    """
+  end
+
+  # A group's or a row's elements, each beside the key LiveView tracks it
+  # by, as `elements/1` keys a screen's: a re-present that reveals or hides
+  # an element inside a container draws only what changed there.
+  attr(:elements, :list, required: true)
+  attr(:components, :map, required: true)
+  attr(:moves, :map, required: true)
+  attr(:findings, :list, required: true)
+  attr(:finding_text, :map, required: true)
+  attr(:time_zone, :string, required: true)
+  attr(:blocked_by, :string, required: true)
+  attr(:id_prefix, :string, required: true)
+
+  defp children(assigns) do
+    assigns = assign(assigns, items: keyed(assigns.elements))
+
+    ~H"""
+    <.element
+      :for={{key, element} <- @items}
+      :key={key}
+      element={element}
+      components={@components}
+      moves={@moves}
+      findings={@findings}
+      finding_text={@finding_text}
+      time_zone={@time_zone}
+      blocked_by={@blocked_by}
+      id_prefix={@id_prefix}
+    />
     """
   end
 
@@ -1473,7 +1776,9 @@ defmodule RiddlerLiveView.Components do
 
   Each element of the screen's `"elements"` is drawn by the component for
   its `"type"`: one of this module's for a kind the package draws, or the
-  host's own for a type the component map, `components`, names. A host's
+  host's own for a type the component map, `components`, names. A group
+  or a row is drawn by `group/1` or `row/1`, with its own elements inside
+  it, drawn the same way. A host's
   component is called with exactly the assigns `element`, `moves`,
   `findings`, `finding_text` and `blocked_by`, and draws the element as it
   chooses; it is called as a function, so the defaults of any `attr` it
@@ -1621,9 +1926,20 @@ defmodule RiddlerLiveView.Components do
     screen
     |> Map.get("elements")
     |> List.wrap()
-    |> Enum.filter(&(drawer(&1, components) == :none))
-    |> Enum.map(&element_kind/1)
+    |> undrawn(components)
     |> Enum.uniq()
+  end
+
+  # The kinds nothing draws, in the screen's order, a group's or a row's
+  # elements read where the container stands.
+  defp undrawn(elements, components) do
+    Enum.flat_map(elements, fn element ->
+      case drawer(element, components) do
+        :none -> [element_kind(element)]
+        kind when kind in @containers -> undrawn(children_of(element), components)
+        _drawn -> []
+      end
+    end)
   end
 
   # One element, drawn by the component for its kind; nothing for a kind
@@ -1682,7 +1998,27 @@ defmodule RiddlerLiveView.Components do
       blocked_by={@blocked_by}
       id_prefix={@id_prefix}
     />
-    {if is_function(@drawer), do: host_component(@drawer, assigns)}
+    <.group
+      :if={@drawer == "group"}
+      element={@element}
+      components={@components}
+      moves={@moves}
+      findings={@findings}
+      finding_text={@finding_text}
+      time_zone={@time_zone}
+      blocked_by={@blocked_by}
+      id_prefix={@id_prefix}
+    /><.row
+      :if={@drawer == "row"}
+      element={@element}
+      components={@components}
+      moves={@moves}
+      findings={@findings}
+      finding_text={@finding_text}
+      time_zone={@time_zone}
+      blocked_by={@blocked_by}
+      id_prefix={@id_prefix}
+    />{if is_function(@drawer), do: host_component(@drawer, assigns)}
     """
   end
 
@@ -1824,10 +2160,30 @@ defmodule RiddlerLiveView.Components do
   defp finding_field(_finding, _field), do: nil
 
   defp question_keys(elements) do
-    for %{"type" => type, "key" => key} <- List.wrap(elements),
+    for %{"type" => type, "key" => key} <- leaves(elements),
         type in @question_types and is_binary(key),
         do: key
   end
+
+  # Every element that is not a group or a row, in the order the answer
+  # gives them: a container's elements where the container stands.
+  defp leaves(elements) do
+    Enum.flat_map(List.wrap(elements), fn
+      %{"type" => type} = element when type in @containers -> leaves(children_of(element))
+      element -> [element]
+    end)
+  end
+
+  # A group's or a row's elements; none where it carries no list of them.
+  defp children_of(%{"elements" => elements}) when is_list(elements), do: elements
+  defp children_of(_element), do: []
+
+  # A weight is drawn where it is a number above zero, as riddler presents
+  # one on a row's element; nothing otherwise.
+  defp weight(%{"weight" => weight}) when is_number(weight) and weight > 0,
+    do: to_string(weight)
+
+  defp weight(_element), do: nil
 
   # The first finding of the screen: the frame's own first, else the first
   # finding of the first question, in the screen's order, that has one.
