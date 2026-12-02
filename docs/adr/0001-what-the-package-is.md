@@ -684,3 +684,170 @@ The Consequences bullet that reads "0.8.0 or later" also differs from
 `mix.exs`, which requires `{:riddler, "~> 0.9"}`, the first release whose
 presented screen carries the `image`, `divider` and `link` elements and a
 text's `style`; the floor is 0.9. No line above is edited.
+
+---
+
+## Amendment, 2026-12-02: a group and a row are drawn where riddler presents them, with their elements inside
+
+Status: proposed
+
+That the layout vocabulary is two containers, `group` and `row`, a card
+being a style of `group`, and that `align`, `justify` and `weight` are
+closed sets a renderer may ignore, with no spacing and no breakpoint in a
+document, was ruled by the operator, 2026-11-24, as rd-ADR-0002 records. The
+shapes of the markup below - a titled group as a `fieldset` opening on a
+`legend`, an untitled one as a `div`, a row as a `div` that adds no role,
+and the four `data-riddler-*` attributes - were set out 2026-11-30 with the
+work this entry records. That the weight is drawn on each element's own
+markup with no wrapper, that an untitled group and a row draw no
+`aria-label`, that a titled group's legend takes the class and attribute a
+choice question's legend carries, and the two classes, were decided by the
+conductor under a standing consent, 2026-12-02. That a host drawing its own
+kind passes its type set, as riddler 0.10.0 ships it, was ruled by the
+operator, 2026-12-02. The rest is this entry's own, written 2026-12-02 at
+`proposed`.
+
+Every cite of riddler here is of the riddler-ex repository at `dc97f4d`, a
+commit on its `main` after the tag `v0.10.0` that changes no code, the
+release published on Hex as riddler 0.10.0, which `mix.exs` now requires
+(`~> 0.10`). Every cite of this repository as it stands is read at
+`e2e063c`. The code this entry describes is not on `main` when it is
+written, so it is cited by module and function name, not by commit.
+
+### Context
+
+rd-ADR-0002's Amendment of 2026-12-01, "`group` and `row`, containers that
+survive resolution", adds two element types that hold elements of their
+own: a `group`, a titled vertical run of elements with an optional `style`
+hint, and a `row`, its elements side by side where there is room, with
+`align` and `justify` hints and a `weight` on each of its elements. It says
+a row "adds no meaning a visitor reads" and that "the order the visitor is
+shown and reads elements in is the order the document writes them, in every
+layout". rd-ADR-0005's Amendment of the same date, "a presented screen's
+elements are a tree", decides that a shown group or row is an element of
+the presented screen, in the place the document wrote it, carrying its own
+`"elements"`, and leaves to a client "How a client draws a group, a row or a
+weight". Its Amendment "named type sets, the sets a client supports, and
+the answer fitted to them" decides that a caller naming no set is handed
+the screen with every group and row replaced by its children, so a
+renderer meets the tree only where a host names `riddler.screens/2`.
+
+Decision 2 says the element kinds this package draws are the ones the
+presented answer's schema of the required riddler version enumerates, and
+that "a kind riddler adds joins in the release that renders it". At
+`e2e063c`, `RiddlerLiveView.Components.elements/1` draws each element of a
+screen's own list, and an element of a kind the package does not draw, a
+`group` or a `row` among them, is drawn not at all and blocks the screen's
+submit (the "Elements of a kind the package does not draw" section of its
+moduledoc).
+
+### What the record now decides
+
+**Two kinds join the package, each drawn by a component named for it.**
+`RiddlerLiveView.Components` gains `group/1` and `row/1`, as Decision 2
+names every component. Each draws its own markup and, inside it, its
+elements in the order the answer gives them, each through the component for
+its kind, a group or a row among them, to any depth riddler presents. Each
+takes the attributes `elements/1` passes an element (`moves`, `components`,
+`findings`, `finding_text`, `time_zone`, `blocked_by`, `id_prefix`) and
+passes them to its elements. Each carries a class by the rule every
+element's component follows, `riddler-` and its kind: `riddler-group` and
+`riddler-row`.
+
+**What each is drawn as:**
+
+| Element | Tag | Carries | Role | `aria-label` |
+|---|---|---|---|---|
+| `group` with a `"title"` that is a non-blank string | `fieldset`, opening on a `legend` with the title, `class="riddler-legend"` and `data-riddler-legend` | `data-riddler-element="group"`, `data-riddler-key`, `data-riddler-style` where its `"style"` is a string | the fieldset's own, a group | its `"accessible_label"`, where it carries one |
+| `group` with no title, or a blank one | `div` | the same, with no legend | none | none |
+| `row` | `div` | `data-riddler-element="row"`, `data-riddler-key`, `data-riddler-align` and `data-riddler-justify` where its `"align"` and `"justify"` are strings | none | none |
+| an element of a row carrying a `"weight"` that is a number above zero | its own markup, as its component draws it | `data-riddler-weight`, the weight as written | its own | its own |
+
+A `div` takes no name, so an untitled group and a row draw no `aria-label`,
+as a text draws none on its paragraph; each draws and names its
+`"accessible_description"` as every element does. The weight is drawn on
+the element's own markup, with no wrapper around it, so a row's elements are
+the row's children in the markup. A host's own component draws its own
+markup, and is handed the element, its `"weight"` included, as before. The
+package draws every `style`, `align`, `justify` and `weight` the same: each
+is a hint for a host's stylesheet, and the package ships none (Decision 5).
+
+**Reading and focus order are the answer's order.** The markup opens each
+element where the answer puts it, a group's and a row's elements inside it,
+so a visitor reads them, and a Tab press reaches their controls, depth-first
+in the answer's order. Nothing reorders them and no `tabindex` is drawn
+above zero, whatever a host's stylesheet does with a row.
+
+**The tree is walked wherever the package reads a screen.** A question or a
+button inside a group or a row is the screen's as much as one on its own
+list. `RiddlerLiveView.Components.unknown_kinds/2` answers a kind nothing
+draws at any depth, so such an element inside a group blocks the screen's
+submit and disables every button drawn, inside a group or not. The frame
+draws beside a question, not on the frame, a finding that names a question
+at any depth. `RiddlerLiveView.Journey` reads, on a submit, a response for
+every question in the tree and the pressed button wherever it sits; leaves
+every secret question in the tree out of a draft; draws a draft's values in
+the questions inside a group or a row; and holds a screen to the shape check
+only where every group's and row's `"elements"` is a list of maps.
+
+**Each element keeps its key through the tree.** `elements/1` tracks each
+element of a screen's list by its `"key"`, as the Note of 2026-12-01 above
+says, and a group or a row tracks each of its own elements the same way, so
+a re-present that reveals or hides an element inside a container draws only
+what changed there and does not send again a secret question beside it.
+
+**The component map may not name `group` or `row`.** The Note of
+2026-11-27 above says the component map may not name a kind the package
+draws. `group` and `row` are now two of them, so a component map that names
+either raises `ArgumentError`, as for any kind the package draws.
+
+**A host's own kind reaches the package through its type set.** riddler
+0.10.0 presents a screen showing an element of a type no set the call
+names, a host's own kind included, as a `waiting` answer with the reason
+`unsupported_elements` (rd-ADR-0005's Amendment "named type sets, the sets
+a client supports, and the answer fitted to them"). A host that draws a
+kind of its own therefore passes riddler the type set holding it, and names
+it among the sets the client supports, when it presents; the component map
+then draws it as before. How the package carries a host's sets, and what a
+host must change, is not decided here.
+
+### What is unchanged
+
+- Every other kind's markup: an element that is not a row's element, and
+  one that carries no `"weight"`, draws exactly the markup it drew before.
+- A screen with no group and no row, drawn, submitted and re-presented as
+  before; a screen riddler flattened for a caller that names no set is such
+  a screen.
+- Decision 1: the package draws what it is handed and steps nothing; it
+  names no set to riddler and fits no answer.
+- Decision 5: no stylesheet is shipped, and a row's elements stand one after
+  another until a host's stylesheet sets them side by side.
+
+### Worked example
+
+**Patron registration, the name on a card.** The library's host presents
+rd-ADR-0002's worked example to a client that names `riddler.screens/2`,
+with a root whose `"context"` is `{"first_name": "Ada", "age": 34}`. The
+screen holds the group `name_card`, titled "Name on your card, Ada" with the
+style `card`, holding the row `name_row`, `align` `start` and `justify`
+`space_between`, holding two questions of weight 1 and 2; then the text
+`adult_notice` and the button `name_next`. The package draws a `fieldset`
+with `data-riddler-style="card"` opening on the legend "Name on your card,
+Ada", inside it a `div` with `data-riddler-element="row"`,
+`data-riddler-align="start"` and `data-riddler-justify="space_between"`,
+inside that the two questions' `div`s with `data-riddler-weight="1"` and
+`data-riddler-weight="2"`; then the text and the button. A Tab press reaches
+the given name, the family name and Continue, in that order. The patron
+fills both names and presses Continue, and the host's `submit/2` is handed
+both responses under their keys, as if the questions sat on the screen's own
+list. Presented to a client that names no set, the same document is a flat
+screen: a heading carrying the title, the two questions, the text and the
+button, drawn as before.
+
+### What this does not decide
+
+- How a row is laid out: side by side, the stacking width, and what a
+  weight does, which stay the host's stylesheet's.
+- How the package carries a host's sets, or the sets a client supports, to
+  riddler.
+- A third container type, or a `style` the package draws differently.

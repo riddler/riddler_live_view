@@ -152,9 +152,10 @@ defmodule RiddlerLiveView.Journey do
     * `"outcome"` is the pressed button's, and is refused unless the moves
       presented list it and a button presented on the screen raises it;
     * `"responses"` carries a response for each question presented on the
-      screen, keyed by the question's `"key"`, and the form's value under
-      the key of each presented element of a kind the component map names,
-      where the form carries one; nothing else the form carries is handed
+      screen, inside a group or a row as on the screen's own list, keyed by
+      the question's `"key"`, and the form's value under the key of each
+      presented element of a kind the component map names, where the form
+      carries one; nothing else the form carries is handed
       on. The pressed button's outcome arrives under `"outcome"` and the
       screen's key under `"riddler-screen"`, so a question keyed
       `"outcome"` cannot be read from the form.
@@ -337,6 +338,10 @@ defmodule RiddlerLiveView.Journey do
   }
 
   @question_types ~w(text_question secret_question choice_question boolean_question)
+
+  # The kinds that hold elements of their own; a question or a button inside
+  # one is the screen's as much as one on the screen's own list.
+  @containers ~w(group row)
 
   # A change to any of these draws the Journey afresh, through the host's
   # present/1 and the access check, as on mount.
@@ -616,28 +621,33 @@ defmodule RiddlerLiveView.Journey do
   # whose elements are not a list is left as it is, for the shape check.
   defp with_draft(%{"screen" => %{"elements" => elements}} = answer, responses)
        when is_list(elements) do
-    elements =
-      Enum.map(elements, fn
-        %{"type" => "secret_question"} = element ->
-          element
-
-        %{"key" => key} = element when is_map_key(responses, key) ->
-          Map.put(element, "value", Map.fetch!(responses, key))
-
-        element ->
-          element
-      end)
-
-    put_in(answer, ["screen", "elements"], elements)
+    put_in(answer, ["screen", "elements"], with_values(elements, responses))
   end
 
   defp with_draft(answer, _responses), do: answer
+
+  defp with_values(elements, responses) do
+    Enum.map(elements, fn
+      %{"type" => "secret_question"} = element ->
+        element
+
+      %{"type" => type, "elements" => children} = element
+      when type in @containers and is_list(children) ->
+        Map.put(element, "elements", with_values(children, responses))
+
+      %{"key" => key} = element when is_map_key(responses, key) ->
+        Map.put(element, "value", Map.fetch!(responses, key))
+
+      element ->
+        element
+    end)
+  end
 
   # The responses a submit of the screen drawn would carry, with every
   # secret question left out: a draft never carries a secret to the host.
   defp draft(screen, assigns, params) do
     secrets =
-      for %{"type" => "secret_question", "key" => key} <- List.wrap(screen["elements"]),
+      for %{"type" => "secret_question", "key" => key} <- leaves(screen["elements"]),
           do: key
 
     screen |> responses(assigns, params) |> Map.drop(secrets)
@@ -684,8 +694,7 @@ defmodule RiddlerLiveView.Journey do
 
   defp shaped?(%{"state" => "screen", "screen" => %{} = screen, "moves" => %{}} = answer),
     do:
-      is_binary(screen["key"]) and is_list(screen["elements"]) and
-        Enum.all?(screen["elements"], &is_map/1) and
+      is_binary(screen["key"]) and shaped_elements?(screen["elements"]) and
         (is_nil(answer["progress"]) or is_map(answer["progress"]))
 
   defp shaped?(%{"state" => "waiting"} = answer) do
@@ -697,6 +706,19 @@ defmodule RiddlerLiveView.Journey do
 
   defp shaped?(%{"state" => "done"}), do: true
   defp shaped?(_answer), do: false
+
+  # A list of maps, and a group's or a row's elements a list of maps too.
+  defp shaped_elements?(elements) when is_list(elements) do
+    Enum.all?(elements, fn
+      %{"type" => type} = element when type in @containers ->
+        shaped_elements?(element["elements"])
+
+      element ->
+        is_map(element)
+    end)
+  end
+
+  defp shaped_elements?(_elements), do: false
 
   # Calls a host's callback so that a raise, a throw or an exit does not
   # crash the LiveView, whose crash report would carry the event's
@@ -770,7 +792,7 @@ defmodule RiddlerLiveView.Journey do
     with true <- outcome in List.wrap(moves["outcomes"]),
          %{} = button <-
            Enum.find(
-             List.wrap(screen["elements"]),
+             leaves(screen["elements"]),
              &(&1["type"] == "button" and &1["outcome"] == outcome)
            ) do
       {:ok, button}
@@ -787,7 +809,7 @@ defmodule RiddlerLiveView.Journey do
     zone = LocalTime.zone(assigns.time_zone)
 
     screen["elements"]
-    |> List.wrap()
+    |> leaves()
     |> Enum.flat_map(fn element -> response(element, assigns.components, params) end)
     |> Enum.map(fn {key, value} -> {key, with_offset(screen, key, value, zone)} end)
     |> Map.new()
@@ -799,7 +821,7 @@ defmodule RiddlerLiveView.Journey do
 
   defp with_offset(screen, key, value, zone) do
     if Enum.any?(
-         List.wrap(screen["elements"]),
+         leaves(screen["elements"]),
          &match?(%{"type" => "text_question", "key" => ^key, "format" => "datetime"}, &1)
        ),
        do: LocalTime.instant(value, zone),
@@ -840,4 +862,20 @@ defmodule RiddlerLiveView.Journey do
   end
 
   defp fetch_response(_type, params, key), do: Map.fetch(params, key)
+
+  # Every element of the screen that is not a group or a row, in the order
+  # the answer gives them: a container's elements where the container
+  # stands, so a question or a button inside one is read as any other.
+  defp leaves(elements) do
+    Enum.flat_map(List.wrap(elements), fn
+      %{"type" => type, "elements" => children} when type in @containers and is_list(children) ->
+        leaves(children)
+
+      %{"type" => type} when type in @containers ->
+        []
+
+      element ->
+        [element]
+    end)
+  end
 end

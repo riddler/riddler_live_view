@@ -182,6 +182,15 @@ defmodule RiddlerLiveView.AccessibilityTest do
            "accessible_description" => "Keeps what you entered."
          }
        ])},
+      {"a titled card group holding a row of weighted questions, and an untitled group",
+       tree(%{})},
+      {"a tree with accessible labels and descriptions on its groups and its row",
+       tree(%{
+         "accessible_label" => "Your name as printed",
+         "accessible_description" => "It appears on the card."
+       })},
+      {"a tree with a finding on a question inside a row and a kind nothing draws",
+       tree(%{}, findings: [finding("response.required", "family_name")], unknown: true)},
       {"journey on a screen with findings and back", journey(:screen)},
       {"journey waiting", journey(:waiting)},
       {"journey done", journey(:done)},
@@ -224,7 +233,10 @@ defmodule RiddlerLiveView.AccessibilityTest do
       {"no positive tabindex", &no_positive_tabindex/1},
       {"nothing focusable is hidden", &nothing_focusable_hidden/1},
       {"the controls of one element are next to each other in focus order",
-       &focus_keeps_element_together/1}
+       &focus_keeps_element_together/1},
+      {"a group is a fieldset or a div, and a row is a div, each with no role",
+       &containers_drawn_plainly/1},
+      {"a weight is drawn only on an element of a row", &weight_on_row_element/1}
     ]
   end
 
@@ -258,7 +270,9 @@ defmodule RiddlerLiveView.AccessibilityTest do
     "a finding drawn for a question marks its controls invalid and names it",
     "no positive tabindex",
     "nothing focusable is hidden",
-    "the controls of one element are next to each other in focus order"
+    "the controls of one element are next to each other in focus order",
+    "a group is a fieldset or a div, and a row is a div, each with no role",
+    "a weight is drawn only on an element of a row"
   ]
 
   for name <- @rule_names do
@@ -296,6 +310,11 @@ defmodule RiddlerLiveView.AccessibilityTest do
     assert collapsed_focus_order(drawn_elements([%{"type" => "rating_question"}])) ==
              ~w(reminder_email card_pin card_type agrees_to_rules)
 
+    # A tree is read in the answer's order: a group's and a row's controls
+    # where the group or the row stands, the button after them.
+    assert collapsed_focus_order(tree(%{})) ==
+             ~w(given_name family_name guardian_name agrees_to_rules name_next)
+
     assert collapsed_focus_order(journey(:screen)) ==
              ~w(reminder_email card_pin details_continue) ++ [nil]
   end
@@ -331,6 +350,24 @@ defmodule RiddlerLiveView.AccessibilityTest do
 
     assert "card_type" in shared_names
     assert "card_type[]" in shared_names
+
+    weighted =
+      for {_label, html} <- cases(),
+          {_tag, attrs, [{"div", parent} | _]} <- tags(html),
+          attrs =~ ~r/\sdata-riddler-weight="/,
+          parent =~ ~s( data-riddler-element="row"),
+          do: attrs
+
+    assert length(weighted) >= 2
+
+    containers =
+      for {_label, html} <- cases(),
+          {tag, attrs, _ancestors} <- tags(html),
+          attrs =~ ~r/\sdata-riddler-element="(?:group|row)"/,
+          uniq: true,
+          do: tag
+
+    assert Enum.sort(containers) == ~w(div fieldset)
   end
 
   # The rules themselves are tested: each one reports the defect it names.
@@ -496,6 +533,19 @@ defmodule RiddlerLiveView.AccessibilityTest do
         ~s(<p class="a" hidden tabindex="-1">F</p>),
         ~s(<a class="a" href="/r" aria-hidden="true">Rules</a>),
         ~s(<button class="a" type="button" hidden="">Go</button>)
+      ],
+      "a group is a fieldset or a div, and a row is a div, each with no role" => [
+        ~s(<section class="a" data-riddler-element="group"></section>),
+        ~s(<div class="a" role="group" data-riddler-element="group"></div>),
+        ~s(<fieldset class="a" data-riddler-element="row"></fieldset>),
+        ~s(<div class="a" data-riddler-element="row" role="presentation"></div>),
+        ~s(<ul class="a" data-riddler-element="row"></ul>)
+      ],
+      "a weight is drawn only on an element of a row" => [
+        ~s(<div class="a" data-riddler-element="row" data-riddler-weight="1"></div>),
+        ~s(<input class="a" data-riddler-weight="1"/>),
+        ~s(<div class="g" data-riddler-element="group"><div class="a" data-riddler-weight="2"></div></div>),
+        ~s(<div class="r" data-riddler-element="row"><div class="x"><input class="a" data-riddler-weight="1"/></div></div>)
       ],
       "the controls of one element are next to each other in focus order" => [
         ~s(<div data-riddler-key="a"><input class="a"/></div><div data-riddler-key="b"><input class="b"/></div><div data-riddler-key="a"><input class="c"/></div>),
@@ -989,6 +1039,34 @@ defmodule RiddlerLiveView.AccessibilityTest do
     html |> focus_order() |> Enum.chunk_by(& &1) |> Enum.map(&hd/1)
   end
 
+  # Sabotage: draw a row as a fieldset in row/1.
+  defp containers_drawn_plainly(html) do
+    for {tag, attrs, _ancestors} <- tags(html),
+        [kind] <- [
+          Regex.run(~r/\sdata-riddler-element="(group|row)"/, attrs, capture: :all_but_first)
+        ],
+        not plain_container?(kind, tag, attrs) do
+      {tag, attrs}
+    end
+  end
+
+  defp plain_container?("group", tag, attrs),
+    do: tag in ~w(fieldset div) and not (attrs =~ ~r/\srole=/)
+
+  defp plain_container?("row", tag, attrs), do: tag == "div" and not (attrs =~ ~r/\srole=/)
+
+  # Sabotage: draw a row's weight on the row instead of on its elements.
+  defp weight_on_row_element(html) do
+    for {tag, attrs, ancestors} <- tags(html),
+        attrs =~ ~r/\sdata-riddler-weight="/,
+        not row_element?(ancestors) do
+      {tag, attrs}
+    end
+  end
+
+  defp row_element?([{"div", parent} | _rest]), do: parent =~ ~s( data-riddler-element="row")
+  defp row_element?(_ancestors), do: false
+
   @void_tags ~w(area base br col embed hr img input link meta source track wbr)
 
   # Every opening tag in document order, with the open tags around it,
@@ -1222,6 +1300,82 @@ defmodule RiddlerLiveView.AccessibilityTest do
     <Components.frame screen={@screen} findings={@findings}>
       <Components.elements screen={@screen} moves={@moves} findings={@findings} />
       <Components.back screen={@screen} moves={@moves} />
+    </Components.frame>
+    """)
+  end
+
+  # Patron registration's name screen as a tree: a titled card group holding
+  # a row of two weighted questions and an untitled group, then a question
+  # and the button on the screen's own list. `fields` are merged into each
+  # group and the row.
+  defp tree(fields, opts \\ []) do
+    container = fn element -> Map.merge(element, fields) end
+
+    row =
+      container.(%{
+        "type" => "row",
+        "key" => "name_row",
+        "align" => "start",
+        "justify" => "space_between",
+        "elements" => [
+          %{
+            "type" => "text_question",
+            "key" => "given_name",
+            "label" => "Given name",
+            "weight" => 1
+          },
+          %{
+            "type" => "text_question",
+            "key" => "family_name",
+            "label" => "Family name",
+            "weight" => 2
+          }
+        ]
+      })
+
+    guardian =
+      container.(%{
+        "type" => "group",
+        "key" => "guardian_group",
+        "elements" =>
+          [%{"type" => "text_question", "key" => "guardian_name", "label" => "Their name"}] ++
+            if(opts[:unknown],
+              do: [%{"type" => "rating_question", "key" => "visit_rating"}],
+              else: []
+            )
+      })
+
+    card =
+      container.(%{
+        "type" => "group",
+        "key" => "name_card",
+        "title" => "Name on your card",
+        "style" => "card",
+        "elements" => [row, guardian]
+      })
+
+    assigns = %{
+      screen: %{
+        "key" => "patron_name",
+        "title" => "Your name",
+        "elements" => [
+          card,
+          %{"type" => "boolean_question", "key" => "agrees_to_rules", "label" => "I agree."},
+          %{
+            "type" => "button",
+            "key" => "name_next",
+            "label" => "Continue",
+            "outcome" => "name_submitted"
+          }
+        ]
+      },
+      moves: %{"outcomes" => ["name_submitted"], "back" => true},
+      findings: Keyword.get(opts, :findings, [])
+    }
+
+    rendered_to_string(~H"""
+    <Components.frame screen={@screen} findings={@findings}>
+      <Components.elements screen={@screen} moves={@moves} findings={@findings} />
     </Components.frame>
     """)
   end

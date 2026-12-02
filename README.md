@@ -16,8 +16,8 @@ happens when a visitor submits.
 
 The package carries the screen's frame, a component for each element kind
 riddler presents - heading, text, image, divider, link, text question, secret
-question, choice question, boolean question and button - the Back control,
-findings drawn beside the questions they name, and
+question, choice question, boolean question, button, group and row - the Back
+control, findings drawn beside the questions they name, and
 `RiddlerLiveView.Journey`, the LiveComponent that shows a Journey.
 
 ## Installation
@@ -80,7 +80,7 @@ attributes on every component; the package ships no stylesheet.
 ## Compatibility
 
 RiddlerLiveView needs Elixir 1.18 or later (`elixir: "~> 1.18"`). It has two
-runtime dependencies: [riddler](https://hex.pm/packages/riddler) `~> 0.9`,
+runtime dependencies: [riddler](https://hex.pm/packages/riddler) `~> 0.10`,
 which presents each step of a Journey, and
 [phoenix_live_view](https://hex.pm/packages/phoenix_live_view) `~> 1.2`,
 which renders it. Nothing in the statifier family is a dependency: a host
