@@ -761,7 +761,7 @@ element's component follows, `riddler-` and its kind: `riddler-group` and
 | `group` with a `"title"` that is a non-blank string | `fieldset`, opening on a `legend` with the title, `class="riddler-legend"` and `data-riddler-legend` | `data-riddler-element="group"`, `data-riddler-key`, `data-riddler-style` where its `"style"` is a string | the fieldset's own, a group | its `"accessible_label"`, where it carries one |
 | `group` with no title, or a blank one | `div` | the same, with no legend | none | none |
 | `row` | `div` | `data-riddler-element="row"`, `data-riddler-key`, `data-riddler-align` and `data-riddler-justify` where its `"align"` and `"justify"` are strings | none | none |
-| an element of a row carrying a `"weight"` that is a number above zero | its own markup, as its component draws it | `data-riddler-weight`, the weight as written | its own | its own |
+| any element carrying a `"weight"` that is a number above zero, which in a presented answer is only an element of a row | its own markup, as its component draws it | `data-riddler-weight`, the weight as written | its own | its own |
 
 A `div` takes no name, so an untitled group and a row draw no `aria-label`,
 as a text draws none on its paragraph; each draws and names its
@@ -813,8 +813,15 @@ host must change, is not decided here.
 
 ### What is unchanged
 
-- Every other kind's markup: an element that is not a row's element, and
-  one that carries no `"weight"`, draws exactly the markup it drew before.
+- Every other kind's markup: an element that carries no `"weight"` draws
+  exactly the markup it drew before. The package draws `data-riddler-weight`
+  on any element that carries a `"weight"` above zero, wherever it stands;
+  riddler presents one only on a row's element, since admission drops it
+  from any other element (the private `admit_weight/2` in
+  `lib/riddler/screens/document.ex` at `dc97f4d`) and flattening drops it
+  from a replaced container's children (the private `unweighted/1` in
+  `lib/riddler/journey.ex` at `dc97f4d`), so in a presented answer it
+  appears on a row's element alone.
 - A screen with no group and no row, drawn, submitted and re-presented as
   before; a screen riddler flattened for a caller that names no set is such
   a screen.
