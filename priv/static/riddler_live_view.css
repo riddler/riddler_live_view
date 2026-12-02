@@ -1,0 +1,77 @@
+/*
+  riddler_live_view: a row's elements side by side.
+
+  Opt-in. The components draw the same markup with or without this file,
+  and it sets nothing but a row's layout: no colour, font, border or
+  spacing. It selects on the attributes the components already draw,
+  data-riddler-element="row" on a row and data-riddler-weight on an
+  element of a row that carries a weight.
+*/
+
+/* A row lays its elements out side by side, in the order written. */
+[data-riddler-element="row"] {
+  display: flex;
+}
+
+/* A weight is the element's share of the row's length against its
+   siblings'. A weighted element starts from no width, so the weights
+   alone divide the row, and may narrow below its content's width; a
+   weight this file names no rule for counts as 1 where the browser
+   cannot read a number from an attribute. */
+[data-riddler-element="row"] > [data-riddler-weight] {
+  flex-basis: 0;
+  min-width: 0;
+  flex-grow: 1;
+}
+
+/* A whole-number weight up to 12, in every browser. */
+[data-riddler-element="row"] > [data-riddler-weight="1"] {
+  flex-grow: 1;
+}
+[data-riddler-element="row"] > [data-riddler-weight="2"] {
+  flex-grow: 2;
+}
+[data-riddler-element="row"] > [data-riddler-weight="3"] {
+  flex-grow: 3;
+}
+[data-riddler-element="row"] > [data-riddler-weight="4"] {
+  flex-grow: 4;
+}
+[data-riddler-element="row"] > [data-riddler-weight="5"] {
+  flex-grow: 5;
+}
+[data-riddler-element="row"] > [data-riddler-weight="6"] {
+  flex-grow: 6;
+}
+[data-riddler-element="row"] > [data-riddler-weight="7"] {
+  flex-grow: 7;
+}
+[data-riddler-element="row"] > [data-riddler-weight="8"] {
+  flex-grow: 8;
+}
+[data-riddler-element="row"] > [data-riddler-weight="9"] {
+  flex-grow: 9;
+}
+[data-riddler-element="row"] > [data-riddler-weight="10"] {
+  flex-grow: 10;
+}
+[data-riddler-element="row"] > [data-riddler-weight="11"] {
+  flex-grow: 11;
+}
+[data-riddler-element="row"] > [data-riddler-weight="12"] {
+  flex-grow: 12;
+}
+
+/* Every weight, whole or not, where the browser reads a number from an
+   attribute; a browser that does not drops this declaration and keeps
+   the ones above. */
+[data-riddler-element="row"] > [data-riddler-weight] {
+  flex-grow: attr(data-riddler-weight type(<number>), 1);
+}
+
+/* Under 40em of viewport, a row's elements stack in the order written. */
+@media (max-width: 40em) {
+  [data-riddler-element="row"] {
+    display: block;
+  }
+}

@@ -70,7 +70,7 @@ defmodule RiddlerLiveView.MixProject do
     [
       name: "riddler_live_view",
       licenses: ["MIT"],
-      files: ~w(lib mix.exs .formatter.exs README.md LICENSE CHANGELOG.md),
+      files: ~w(lib priv mix.exs .formatter.exs README.md LICENSE CHANGELOG.md),
       links: %{
         "GitHub" => @source_url,
         "Changelog" => "#{@source_url}/blob/main/CHANGELOG.md"

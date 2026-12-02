@@ -60,7 +60,9 @@ again as the visitor types, so a button a same-screen condition reveals can
 be pressed.
 
 The markup is plain semantic HTML with a `class` and stable `data-riddler-*`
-attributes on every component; the package ships no stylesheet.
+attributes on every component, and no styling. One opt-in stylesheet,
+`priv/static/riddler_live_view.css`, sets a row's elements side by side and
+nothing else; the markup is the same without it.
 
 ## Documentation
 

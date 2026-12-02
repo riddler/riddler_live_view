@@ -1028,3 +1028,49 @@ shows the waiting paragraph and no map.
 - A focus target for a finding a host's component draws.
 - A core set after `riddler.screens/2`, and when the package names one.
 - What a host's fallback screen in place of the refusal holds.
+
+---
+
+## Amendment, 2026-12-02: one opt-in stylesheet lays a row out, and the components stay unstyled without it
+
+Status: proposed
+
+That the package ships one opt-in CSS file a host may import, flexbox for
+rows and the stacking width, nothing else, with the components unchanged
+without it, was ruled by the operator, 2026-11-30. The file's path, its
+selectors, the weights it names and the stacking width are this entry's
+own, written 2026-12-02 at `proposed`. Every cite of this repository as it
+stands is read at `f56949b`; the file is not on `main` when this is
+written, so it is cited by its path.
+
+### What the record now decides
+
+Decision 5, "Plain semantic HTML, with no styling shipped", stands for the
+components: they draw no style and their markup is the same whether or not
+a host imports anything. Beside it the package ships one file,
+`priv/static/riddler_live_view.css`, in the Hex package's `priv`, which a
+host may import and need not. It selects only on `data-riddler-element="row"`
+and `data-riddler-weight`, which the amendment above of 2026-12-02, "a group
+and a row are drawn where riddler presents them, with their elements
+inside", draws, and sets only:
+
+| Rule | Sets |
+|---|---|
+| a row | `display: flex`, so its elements stand side by side in the order written |
+| an element of a row carrying a weight | `flex-basis: 0`, `min-width: 0` and `flex-grow: 1`, so the weights alone divide the row |
+| such an element whose weight is a whole number from 1 to 12 | `flex-grow` that number |
+| such an element, where the browser reads a number from an attribute | `flex-grow` its weight, whole or not |
+| a row, under a viewport of `40em` | `display: block`, so its elements stack in the order written |
+
+It sets no colour, font, border or spacing, and no rule for a group or any
+other element. `docs/guides/render-a-journey.md`, "Style it", says how a
+host imports it.
+
+### What is unchanged
+
+- Every component's markup, attribute for attribute.
+- The amendment above of 2026-12-02 leaves to a host's stylesheet "How a
+  row is laid out: side by side, the stacking width, and what a weight
+  does"; that stays the host's, and this file is one answer a host may
+  take.
+- No new runtime dependency.
