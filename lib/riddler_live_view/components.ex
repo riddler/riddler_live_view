@@ -32,7 +32,7 @@ defmodule RiddlerLiveView.Components do
   a generated `CoreComponents`, so a host aliases this module, or calls its
   components fully qualified, rather than importing it beside them.
 
-  The markup ships no stylesheet and no CSS framework class. Every component
+  The markup carries no styling and no CSS framework class. Every component
   carries a `class` attribute, and a host may add its own classes through
   the `class` attribute each component takes. Every component also carries
   stable `data-riddler-*` attributes a host's stylesheet and tests can
@@ -103,10 +103,13 @@ defmodule RiddlerLiveView.Components do
   has one, and a `<div>` where it has none; a row is a `<div>` that adds no
   role. Both draw their elements inside them in the answer's order, so a
   visitor reads them, and reaches their controls, in that order whatever
-  the host's stylesheet does with a row. The package ships no stylesheet,
-  so a row's elements stand one after another until a host's stylesheet
-  sets them side by side, reading `data-riddler-align`,
-  `data-riddler-justify` and `data-riddler-weight` as it chooses.
+  the host's stylesheet does with a row. A row's elements stand one after
+  another until a stylesheet sets them side by side: the host's own,
+  reading `data-riddler-align`, `data-riddler-justify` and
+  `data-riddler-weight` as it chooses, or the one opt-in file the package
+  ships, `priv/static/riddler_live_view.css`, which sets a row's elements
+  side by side, a weight as each one's share of the row, and stacks them
+  under a 40em viewport, and sets nothing else.
 
   A text's `"style"` is drawn as a class, `riddler-text-body` or
   `riddler-text-caption`, so a host's stylesheet can set a caption apart. An
@@ -1598,8 +1601,10 @@ defmodule RiddlerLiveView.Components do
   reads its elements as if they stood one after another. Its `"align"` and
   `"justify"`, where it carries them, are drawn as `data-riddler-align` and
   `data-riddler-justify`, and each element of the row that carries a
-  `"weight"` draws it as `data-riddler-weight` on its own markup; the
-  package ships no stylesheet, so each is a hint for the host's.
+  `"weight"` draws it as `data-riddler-weight` on its own markup; each is
+  a hint for a stylesheet, the host's own or the package's opt-in
+  `priv/static/riddler_live_view.css`, and the markup is the same either
+  way.
 
   Its elements are drawn inside it in the order the answer gives them, each
   through the component for its kind, as `elements/1` draws a screen's.

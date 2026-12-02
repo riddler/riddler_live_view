@@ -350,9 +350,39 @@ The markup is plain semantic HTML. Every component carries a `class`, such as
 a stylesheet and a test can select on: `data-riddler-journey` and
 `data-riddler-state` on the root, `data-riddler-element` and
 `data-riddler-key` on each element, `data-riddler-finding` on each finding.
-No CSS framework class appears in it and the package ships no stylesheet, so
+No CSS framework class appears in it and the components carry no styling, so
 the look is yours. Pass `class` to add classes to the component's own, and
 `id_prefix` where two Journeys share a page so that no `id` is carried twice.
+
+A row's elements stand one after another until a stylesheet sets them side
+by side. Your own may, selecting on `data-riddler-element="row"` and
+`data-riddler-weight`; or import the one opt-in file the package ships,
+`priv/static/riddler_live_view.css`, which lays a row's elements side by side,
+gives each weighted element its weight as its share of the row, stacks a
+row's elements in the order written where the viewport is narrower than
+`40em`, and sets nothing else. In a Phoenix application whose
+`assets/css/app.css` is built by Tailwind or esbuild, import it beside the
+file's other imports:
+
+```css
+@import "../../deps/riddler_live_view/priv/static/riddler_live_view.css";
+```
+
+Without a CSS build, serve the package's `priv/static` from your endpoint and
+link the file from your root layout:
+
+```elixir
+plug Plug.Static,
+  at: "/riddler_live_view",
+  from: {:riddler_live_view, "priv/static"},
+  only: ~w(riddler_live_view.css)
+```
+
+```heex
+<link rel="stylesheet" href="/riddler_live_view/riddler_live_view.css" />
+```
+
+The components draw the same markup with or without it.
 
 ## See also
 
