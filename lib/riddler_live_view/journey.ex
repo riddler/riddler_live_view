@@ -32,6 +32,10 @@ defmodule RiddlerLiveView.Journey do
       hands to the access check and never reads.
     * `components` - the component map `RiddlerLiveView.Components.elements/1`
       takes, for the host's own element kinds.
+    * `sets` - the host's own type sets, a list of modules implementing
+      `Riddler.Screens.TypeSet`, `[]` by default: the sets holding the kinds
+      its component map draws, whose names the component sends the host
+      beside the package's own, as "The sets of element types" says.
     * `finding_text` and `unknown_text` - passed to the components, as
       `RiddlerLiveView.Components` describes them.
     * `time_zone` - the visitor's time zone, a name the host's configured
@@ -60,8 +64,8 @@ defmodule RiddlerLiveView.Journey do
 
   ## What is drawn
 
-  The component asks the host's `present/1` when it mounts, and draws what
-  it answers:
+  The component asks the host where the Journey is when it mounts, as "The
+  sets of element types" says, and draws what it answers:
 
     * a screen as a form: `RiddlerLiveView.Components.frame/1` around
       `RiddlerLiveView.Components.elements/1`, then the Back control where
@@ -80,15 +84,52 @@ defmodule RiddlerLiveView.Journey do
   The component's root carries `data-riddler-journey`, and
   `data-riddler-state` with the answer's `"state"`.
 
+  ## The sets of element types
+
+  riddler fits a presented answer to the sets of element types a client
+  supports, as `Riddler.Journey.Host` describes. This component is the
+  client: on every present and re-present it names the package's own sets,
+  `"riddler.screens/1"` and `"riddler.screens/2"`, the kinds its components
+  draw, a `group` and a `row` among them, followed by the name of each of
+  the host's sets in the `sets` assign, in that order.
+
+    * Where the host's module exports the optional `present/2`, the
+      component calls it with `%{"supports" => names}` in place of
+      `present/1`, and draws its answer as the host answered it: the host
+      fits it, passing the names on to `Riddler.Journey.present/3` with its
+      own set modules under `"sets"`, and may answer a fallback screen of its
+      own in place of the refusal.
+    * Where it does not, the component calls `present/1`, as before, and fits
+      its answer with `Riddler.Journey.fit/2` over the same names before it
+      draws it. `fit/2` knows riddler's own sets alone, so an element of a
+      host's kind in that answer is the refusal below, whatever the `sets`
+      assign holds: a host whose documents carry kinds of its own exports
+      `present/2`.
+
+  An answer riddler fitted and could not draw for these names is a waiting
+  answer whose `"reason"` is `"unsupported_elements"`, with no
+  `"retry_after_ms"`. It is drawn as any waiting answer is, with
+  `data-riddler-reason="unsupported_elements"`, and sets no timer. A host
+  that names no set of its own is handed any screen showing its kind as this
+  refusal, so the component never draws such an element without its set
+  named.
+
+  Where the Journey is after a submit or a back is drawn the same way: where
+  the host exports `present/2`, the component asks it again once the host's
+  `submit/2` or `back/2` answers `{:ok, answer}`, and draws what `present/2`
+  answers in place of that answer; where it does not, it fits that answer
+  with `Riddler.Journey.fit/2`. A re-present's draft carries the same names,
+  as "A re-present" says.
+
   ## Who may see the Journey
 
   The component asks `Riddler.Journey.Access.check/4` of the host's access
-  module, with the `actor` and the scope the host's `present/1` answered,
-  each time before it shows or steps the Journey:
+  module, with the `actor` and the scope the host's `present/1`, or
+  `present/2`, answered, each time before it shows or steps the Journey:
 
-    * with `:present`, after `present/1` answers and before anything of the
-      answer is drawn: on mount, on a refresh and on each retry of a
-      waiting answer;
+    * with `:present`, after `present/1`, or `present/2`, answers and before
+      anything of the answer is drawn: on mount, on a refresh and on each
+      retry of a waiting answer;
     * with `:present`, before every call of the host's `re_present`
       function, as "A re-present" says;
     * with `:submit`, before every call of the host's `submit/2`;
@@ -98,7 +139,7 @@ defmodule RiddlerLiveView.Journey do
   a scope is the host's, and can change while the Journey is open: a
   membership the host revokes after the mount refuses the next submit. A
   change to the `journey`, `host`, `access` or `actor` assign asks the
-  host's `present/1` and the check again, as on mount.
+  host where the Journey is and the check again, as on mount.
 
   A refused check draws one refusal, a paragraph carrying
   `data-riddler-refused` with the `refused_text`, and nothing of the
@@ -106,8 +147,8 @@ defmodule RiddlerLiveView.Journey do
   that answers `{:error, :no_such_journey}` draws the same refusal, so the
   markup does not say whether the Journey exists or is not the visitor's.
   It is the markup that is the same, not the work behind it: an unknown
-  Journey is answered by the host's `present/1` before any check is asked,
-  and a forbidden one by the check after it.
+  Journey is answered by the host's `present/1`, or `present/2`, before any
+  check is asked, and a forbidden one by the check after it.
 
   A component given no `access`, or an `access` that is not a loaded module
   exporting `member?/2`, raises `ArgumentError` when it mounts: that is the
@@ -130,9 +171,10 @@ defmodule RiddlerLiveView.Journey do
       rendered: the component renders it once, inside this guard, before
       it draws it.
 
-  On `present/1` and on the access check the component draws the refusal;
-  on `submit/2`, `back/2` and the host's `re_present` function it keeps what
-  is drawn. Either way it logs one
+  On `present/1` and `present/2` asked when the component mounts or
+  refreshes, and on the access check, the component draws the refusal; on
+  `submit/2`, `back/2`, `present/2` asked after either, and the host's
+  `re_present` function it keeps what is drawn. Either way it logs one
   error line naming the callback and the kind of failure, the exception's
   module, `threw`, `exited` or that the answer is outside its contract, and
   never the exception's message, the answer or the event's parameters, any
@@ -190,7 +232,8 @@ defmodule RiddlerLiveView.Journey do
   host finds in its own document: a form submit carries the pressed
   button's `name` and `value` and nothing else of it.
 
-  A host's `{:ok, answer}` is drawn in place of the screen. Its
+  A host's `{:ok, answer}` is drawn in place of the screen, as "The sets of
+  element types" says. Its
   `{:error, findings}` is drawn beside the questions they name, and focus
   moves to the first finding on every refusal, the same first finding
   included. Back is handled the same way: the back request is refused unless
@@ -228,9 +271,14 @@ defmodule RiddlerLiveView.Journey do
       before the host's function is called; a refused check draws the one
       refusal, as on mount;
     * the host's function is called with the Journey's name and the draft,
-      a map of `"screen"`, the key of the screen drawn, and `"responses"`,
+      a map of `"screen"`, the key of the screen drawn, `"responses"`,
       built from the form exactly as a submit's are, the visitor's offset
-      added to a datetime included, with every secret question left out;
+      added to a datetime included, with every secret question left out,
+      and `"supports"`, the names "The sets of element types" says, which
+      the host passes on to riddler as its `present/2` does;
+    * where the host's module does not export `present/2`, the answer is
+      fitted with `Riddler.Journey.fit/2` before anything below is read of
+      it, as `present/1`'s is;
     * an answer `{:ok, answer}` whose answer is a screen of the shape
       `present/1`'s is, with the key of the screen drawn, is drawn in place
       of it, with the draft's values drawn in its questions so that no input
@@ -242,10 +290,12 @@ defmodule RiddlerLiveView.Journey do
       kind's element is handed the
       raw form value under its key as its `"value"`; the findings of an
       earlier refusal are not drawn again, since a draft is not validated;
+    * an answer that is the waiting refusal `"unsupported_elements"`,
+      fitted or answered so, is drawn as that waiting answer;
     * an answer `{:error, :no_such_journey}` draws the refusal; any other
-      answer, a screen of another key, a waiting or a done answer included,
-      keeps what is drawn and logs one line, as an answer of `submit/2`
-      outside its contract does.
+      answer, a screen of another key, any other waiting answer or a done
+      answer included, keeps what is drawn and logs one line, as an answer
+      of `submit/2` outside its contract does.
 
   A re-present steps nothing: the host's `submit/2` and `back/2` are not
   called, and the Journey is where it was. A button the re-presented screen
@@ -261,9 +311,9 @@ defmodule RiddlerLiveView.Journey do
   arguments raises `ArgumentError` when the component mounts, as the host's
   wiring.
 
-  The host's function answers as its `present/1` would, for where the
-  Journey is with the draft's responses beside the ones already given,
-  without keeping them:
+  The host's function answers as its `present/1` would, or its `present/2`
+  where it exports one, for where the Journey is with the draft's responses
+  beside the ones already given, without keeping them:
 
       def re_present(journey, %{"responses" => draft}) do
         with {:ok, execution} <- Library.Executions.fetch(journey),
@@ -319,7 +369,8 @@ defmodule RiddlerLiveView.Journey do
     :refused_text,
     :id_prefix,
     :class,
-    :re_present
+    :re_present,
+    :sets
   ]
 
   @defaults %{
@@ -334,8 +385,13 @@ defmodule RiddlerLiveView.Journey do
     refused_text: "There is nothing to show here.",
     id_prefix: nil,
     class: nil,
-    re_present: nil
+    re_present: nil,
+    sets: []
   }
+
+  # The sets of element types the package draws, which it names to the host
+  # on every present and re-present, before the names of the host's own sets.
+  @supports ["riddler.screens/1", "riddler.screens/2"]
 
   @question_types ~w(text_question secret_question choice_question boolean_question)
 
@@ -417,7 +473,14 @@ defmodule RiddlerLiveView.Journey do
          :ok <- same_screen(params["riddler-screen"], screen),
          {:access, :ok} <- {:access, authorize(socket, :present)} do
       %{journey: journey} = socket.assigns
-      draft = %{"screen" => screen["key"], "responses" => draft(screen, socket.assigns, params)}
+
+      draft =
+        socket.assigns
+        |> sets_opts()
+        |> Map.merge(%{
+          "screen" => screen["key"],
+          "responses" => draft(screen, socket.assigns, params)
+        })
 
       "the host's re_present"
       |> guarded(fn -> re_present.(journey, draft) end)
@@ -475,6 +538,7 @@ defmodule RiddlerLiveView.Journey do
           findings={@findings}
           finding_text={@finding_text}
           refusals={@refusals}
+          components={@components}
           id_prefix={@id_prefix || @id}
         >
           <Components.elements
@@ -519,6 +583,12 @@ defmodule RiddlerLiveView.Journey do
               "or a function of two arguments"
     end
 
+    if not set_modules?(assigns[:sets]) do
+      raise ArgumentError,
+            "RiddlerLiveView.Journey needs the :sets assign to be a list of " <>
+              "modules implementing Riddler.Screens.TypeSet"
+    end
+
     if not access_module?(assigns[:access]) do
       raise ArgumentError,
             "RiddlerLiveView.Journey needs the :access assign, " <>
@@ -533,17 +603,27 @@ defmodule RiddlerLiveView.Journey do
 
   defp access_module?(_access), do: false
 
+  defp set_modules?(sets) when is_list(sets) do
+    Enum.all?(sets, fn set ->
+      is_atom(set) and not is_nil(set) and Code.ensure_loaded?(set) and
+        function_exported?(set, :name, 0)
+    end)
+  end
+
+  defp set_modules?(_sets), do: false
+
   # Asks the host where the Journey is, asks the access module whether the
   # actor may see it, and draws the answer or the refusal.
   defp present(socket) do
-    %{host: host, journey: journey} = socket.assigns
+    {callback, presented} = ask_present(socket)
 
-    case guarded("the host's present/1", fn -> host.present(journey) end) do
+    case presented do
       {:ok, scope, answer} when is_map(answer) ->
         socket = assign(socket, scope: scope)
 
         with :ok <- authorize(socket, :present),
-             :ok <- drawable("the host's present/1", socket, shown(answer)) do
+             {:ok, answer} <- fitted(callback, socket, answer),
+             :ok <- drawable(callback, socket, shown(answer)) do
           show(socket, answer)
         else
           _refused -> refuse(socket)
@@ -553,8 +633,55 @@ defmodule RiddlerLiveView.Journey do
         refuse(socket)
 
       answer ->
-        outside("the host's present/1", answer)
+        outside(callback, answer)
         refuse(socket)
+    end
+  end
+
+  # Where the Journey is, from the host's present/2 with the sets the
+  # package names where the host exports it, else from its present/1, whose
+  # answer `fitted/3` fits. Answers the callback asked beside its answer.
+  defp ask_present(socket) do
+    %{host: host, journey: journey} = socket.assigns
+
+    if present_2?(host) do
+      opts = sets_opts(socket.assigns)
+
+      {"the host's present/2",
+       guarded("the host's present/2", fn -> host.present(journey, opts) end)}
+    else
+      {"the host's present/1", guarded("the host's present/1", fn -> host.present(journey) end)}
+    end
+  end
+
+  defp present_2?(host),
+    do: is_atom(host) and Code.ensure_loaded?(host) and function_exported?(host, :present, 2)
+
+  # The options a host's present/2 is handed, and the draft of a re-present
+  # carries: the names of the package's sets, then those of the host's own.
+  defp sets_opts(assigns), do: %{"supports" => supports(assigns)}
+
+  defp supports(%{sets: sets}), do: @supports ++ Enum.map(sets, & &1.name())
+
+  # An answer fitted to the sets the package names, where the host does not
+  # export present/2 and so did not fit it: `Riddler.Journey.fit/2`, which
+  # knows riddler's own sets alone, so an element of a host's kind in it is
+  # the unsupported_elements refusal. An answer of no shape riddler presents
+  # is left for the shape check to refuse.
+  defp fitted(callback, socket, answer) do
+    if present_2?(socket.assigns.host) or not shaped?(answer),
+      do: {:ok, answer},
+      else: fit(callback, socket, answer)
+  end
+
+  defp fit(callback, socket, answer) do
+    case guarded(callback, fn -> Journey.fit(answer, sets_opts(socket.assigns)) end) do
+      {:ok, fitted} ->
+        {:ok, fitted}
+
+      refused ->
+        outside(callback, refused)
+        :outside
     end
   end
 
@@ -570,11 +697,13 @@ defmodule RiddlerLiveView.Journey do
     end
   end
 
+  # Where the Journey is after a submit or a back: the host's present/2
+  # asked again where the host exports it, so the answer drawn is fitted to
+  # the sets the package names; else the callback's own answer, fitted.
   defp step({:ok, answer}, callback, socket) when is_map(answer) do
-    case drawable(callback, socket, shown(answer)) do
-      :ok -> {:noreply, show(socket, answer)}
-      :outside -> {:noreply, socket}
-    end
+    if present_2?(socket.assigns.host),
+      do: re_read(socket),
+      else: draw_step(fitted(callback, socket, answer), callback, socket)
   end
 
   defp step({:error, :no_such_journey}, _callback, socket), do: {:noreply, refuse(socket)}
@@ -592,20 +721,41 @@ defmodule RiddlerLiveView.Journey do
 
   defp step(answer, callback, socket), do: keep(answer, callback, socket)
 
+  defp draw_step({:ok, answer}, callback, socket) do
+    case drawable(callback, socket, shown(answer)) do
+      :ok -> {:noreply, show(socket, answer)}
+      :outside -> {:noreply, socket}
+    end
+  end
+
+  defp draw_step(:outside, _callback, socket), do: {:noreply, socket}
+
+  # The host's present/2, asked after a step for the answer to draw. The
+  # scope stays the one held: a scope does not change once a Journey starts.
+  defp re_read(socket) do
+    %{host: host, journey: journey} = socket.assigns
+    opts = sets_opts(socket.assigns)
+    callback = "the host's present/2"
+
+    case guarded(callback, fn -> host.present(journey, opts) end) do
+      {:ok, _scope, answer} when is_map(answer) -> draw_step({:ok, answer}, callback, socket)
+      {:error, :no_such_journey} -> {:noreply, refuse(socket)}
+      answer -> keep(answer, callback, socket)
+    end
+  end
+
   # What a re-present draws: a screen answer with the key of the screen
   # drawn, with the draft's values in its questions. A re-present steps
   # nothing, so any other state, or a screen of another key, is outside the
   # hook's contract and keeps what is drawn.
-  defp redraw(
-         {:ok, %{"state" => "screen", "screen" => %{"key" => key}} = answer},
-         %{"key" => key},
-         draft,
-         socket
-       ) do
-    answer = with_draft(answer, draft["responses"])
-
-    case drawable("the host's re_present", socket, shown(answer)) do
-      :ok -> {:noreply, show(socket, answer)}
+  #
+  # Where the host does not export present/2, the answer is fitted first, as
+  # present/1's is, and the unsupported_elements refusal fitting can give is
+  # drawn as the waiting answer it is; so is that refusal where the host's
+  # own function answers it.
+  defp redraw({:ok, answer}, screen, draft, socket) when is_map(answer) do
+    case fitted("the host's re_present", socket, answer) do
+      {:ok, fitted} -> redraw_fitted(fitted, screen, draft, socket)
       :outside -> {:noreply, socket}
     end
   end
@@ -615,6 +765,26 @@ defmodule RiddlerLiveView.Journey do
 
   defp redraw(answer, _screen, _draft, socket),
     do: keep(answer, "the host's re_present", socket)
+
+  defp redraw_fitted(
+         %{"state" => "screen", "screen" => %{"key" => key}} = answer,
+         %{"key" => key},
+         draft,
+         socket
+       ) do
+    draw_step({:ok, with_draft(answer, draft["responses"])}, "the host's re_present", socket)
+  end
+
+  defp redraw_fitted(
+         %{"state" => "waiting", "reason" => "unsupported_elements"} = answer,
+         _screen,
+         _draft,
+         socket
+       ),
+       do: draw_step({:ok, answer}, "the host's re_present", socket)
+
+  defp redraw_fitted(answer, _screen, _draft, socket),
+    do: keep({:ok, answer}, "the host's re_present", socket)
 
   # The visitor's typed values, drawn in the re-presented screen's
   # questions, so that drawing the form again loses none of them. An answer

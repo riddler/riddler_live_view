@@ -179,8 +179,12 @@ defmodule RiddlerLiveView.Components do
     * the frame draws, above the elements, every finding that names no
       question of the screen: one with no `element_key`, and one whose
       `element_key` is not the key of a question among the screen's
-      `"elements"`, inside a group or a row included, and names them in its
-      `<section>`'s `aria-describedby`.
+      `"elements"`, inside a group or a row included, nor of an element of a
+      kind the component map passed to the frame names, and names them in
+      its `<section>`'s `aria-describedby`;
+    * an element of a host's kind is drawn by the host's component, which is
+      handed every finding, so a finding that names it is the component's to
+      draw and the frame draws it not at all.
 
   A finding is a paragraph that can take focus, `tabindex="-1"`, and is
   never in the tab order. The text drawn is the finding's
@@ -212,8 +216,11 @@ defmodule RiddlerLiveView.Components do
   above. A host whose screens carry kinds of its own passes `elements/1` a
   component map, `components`, that names, for each such type, the host's
   function component that draws it; that component is called with the
-  element and the screen's `moves`, `findings`, `finding_text` and
-  `blocked_by`. A component map may not name a kind the package draws.
+  element and the screen's `moves`, `findings`, `finding_text`,
+  `blocked_by` and `id_prefix`, the prefix every `id` it derives opens on,
+  as the package's own components' do, so that two Journeys on one page
+  carry no `id` twice. A component map may not name a kind the package
+  draws.
 
   An element whose kind neither the package nor the component map draws is
   not drawn, and the visitor may not submit the screen it is on:
@@ -291,6 +298,11 @@ defmodule RiddlerLiveView.Components do
   the screen when the findings appear; the module's "Findings" section says
   which finding is first.
 
+  Given `components`, the component map `elements/1` is passed, the frame
+  draws no finding that names an element of a kind the map names: the
+  host's component that draws the element is handed the findings. A
+  component map `elements/1` refuses raises `ArgumentError` here too.
+
   The frame reads the questions from the `screen` it is given, so pass the
   answer's `"screen"` whole. A screen map without `"elements"` names no
   question, so the frame draws every finding, and a question the host draws
@@ -337,6 +349,12 @@ defmodule RiddlerLiveView.Components do
       "The number of submits refused so far, where the host counts them; each new count moves focus to the first finding again."
   )
 
+  attr(:components, :map,
+    default: %{},
+    doc:
+      "The component map `elements/1` is passed: a finding that names an element of a kind it names is handed to the host's component, and the frame does not draw it."
+  )
+
   attr(:class, :any, default: nil, doc: "Classes added to the frame's own.")
 
   slot(:inner_block, required: true, doc: "The screen's elements.")
@@ -346,12 +364,15 @@ defmodule RiddlerLiveView.Components do
     %{screen: screen, findings: findings, finding_text: finding_text, id_prefix: prefix} =
       assigns
 
+    components = assigns.components
+    check_components!(components)
     questions = question_keys(screen["elements"])
+    handed = questions ++ host_kind_keys(screen["elements"], components)
 
     screen_findings =
       findings
       |> List.wrap()
-      |> Enum.reject(&(finding_field(&1, :element_key) in questions))
+      |> Enum.reject(&(finding_field(&1, :element_key) in handed))
       |> drawn_findings(screen_id(prefix, screen["key"]), finding_text)
 
     focus = first_finding_id(screen_findings, questions, findings, prefix)
@@ -1782,9 +1803,9 @@ defmodule RiddlerLiveView.Components do
   or a row is drawn by `group/1` or `row/1`, with its own elements inside
   it, drawn the same way. A host's
   component is called with exactly the assigns `element`, `moves`,
-  `findings`, `finding_text` and `blocked_by`, and draws the element as it
-  chooses; it is called as a function, so the defaults of any `attr` it
-  declares are not applied.
+  `findings`, `finding_text`, `blocked_by` and `id_prefix`, and draws the
+  element as it chooses; it is called as a function, so the defaults of any
+  `attr` it declares are not applied.
   `findings` and `finding_text` pass to every question.
 
   An element of any other kind is not drawn. Where the screen has one, a
@@ -2031,7 +2052,8 @@ defmodule RiddlerLiveView.Components do
       moves: assigns.moves,
       findings: assigns.findings,
       finding_text: assigns.finding_text,
-      blocked_by: assigns.blocked_by
+      blocked_by: assigns.blocked_by,
+      id_prefix: assigns.id_prefix
     })
   end
 
@@ -2164,6 +2186,14 @@ defmodule RiddlerLiveView.Components do
   defp question_keys(elements) do
     for %{"type" => type, "key" => key} <- leaves(elements),
         type in @question_types and is_binary(key),
+        do: key
+  end
+
+  # The keys of the elements of a kind the component map names: each is
+  # drawn by the host's component, which is handed the findings.
+  defp host_kind_keys(elements, components) do
+    for %{"type" => type, "key" => key} <- leaves(elements),
+        is_binary(type) and is_map_key(components, type) and is_binary(key),
         do: key
   end
 
