@@ -370,6 +370,34 @@ defmodule RiddlerLiveView.ElementsTest do
       assert html =~ "Branch 0 riddler-screen-details-unknown"
     end
 
+    # Mutation: leave id_prefix out of what the host's component is handed - goes red.
+    test "hands the host's component the id prefix, so the ids it derives follow the screen's" do
+      prefixed = fn assigns ->
+        Phoenix.HTML.raw(
+          ~s(<p id="#{Map.get(assigns, :id_prefix)}-element-#{assigns.element["key"]}"></p>)
+        )
+      end
+
+      assigns = %{
+        screen: screen([%{"type" => "branch_map", "key" => "pickup_branch"}]),
+        moves: @moves,
+        components: %{"branch_map" => prefixed}
+      }
+
+      signup =
+        rendered_to_string(~H"""
+        <Components.elements screen={@screen} moves={@moves} components={@components} id_prefix="signup" />
+        """)
+
+      default =
+        rendered_to_string(~H"""
+        <Components.elements screen={@screen} moves={@moves} components={@components} />
+        """)
+
+      assert signup =~ ~s(<p id="signup-element-pickup_branch">)
+      assert default =~ ~s(<p id="riddler-element-pickup_branch">)
+    end
+
     # Mutation: let a mapped known kind through the component map check - goes red.
     test "refuses a component map that names a kind the package draws" do
       assert_raise ArgumentError, ~r/names "text_question", a kind this package draws/, fn ->

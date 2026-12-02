@@ -858,3 +858,173 @@ button, drawn as before.
 - How the package carries a host's sets, or the sets a client supports, to
   riddler.
 - A third container type, or a `style` the package draws differently.
+
+---
+
+## Amendment, 2026-12-02: the Journey names the sets it draws on every present, and a host's kind reaches it through the host's set
+
+Status: proposed
+
+That `Riddler.Journey.present/3` takes the sets a client supports in its
+options, that `Riddler.Journey.Host` gains an optional `present/2`, and that
+a transport calls it when the host exports it and otherwise calls
+`present/1` and fits the answer itself, so that a host written for riddler
+0.9.0 keeps working, was ruled by the operator, 2026-11-30. That the
+options' key is `"supports"`, a host's set modules go under `"sets"`, and
+the functions are `Riddler.Journey.fit/2` and `Riddler.Screens.TypeSet`, was
+ruled by the operator, 2026-12-01. That this package draws a host question
+kind's finding once was ruled by the operator, 2026-11-30. That a host
+drawing its own kind passes its type set, as riddler 0.10.0 ships it, and
+that the guide and the release notes say what such a host must change, was
+ruled by the operator, 2026-12-02. The rest - the Journey's `sets` assign
+and what it holds, the order of the names, which call fits the answer of a
+submit, a back and a re-present, the draft's `"supports"`, the frame's
+`components` attribute and the `id_prefix` a host's component is handed -
+is this entry's own, written 2026-12-02 at `proposed`.
+
+Every cite of riddler here is of the riddler-ex repository at `dc97f4d`, a
+commit on its `main` after the tag `v0.10.0` that changes no code, the
+release this package requires (`~> 0.10`). Every cite of this repository as
+it stands is read at `c9a45fd`. The code this entry describes is not on
+`main` when it is written, so it is cited by module and function name, not
+by commit.
+
+### Context
+
+rd-ADR-0005's Amendment of 2026-12-01, "named type sets, the sets a client
+supports, and the answer fitted to them", decides that a client names the
+sets of element types it supports on every present, that a screen showing an
+element of a type no named set holds is a `waiting` answer whose `"reason"`
+is `"unsupported_elements"`, with no `"retry_after_ms"`, and that a host's
+own kind is held only by a set the host passes in that call. It says "Every
+answer a client is handed is fitted to the sets it named", of a start, a
+submit and a back as of a present, and that which call a transport makes to
+fit those answers "is the transport's, and is recorded in its own package's
+record". rd-ADR-0002's Amendment of the same date, "a host's own kinds, in a
+set the host writes and passes", decides what a host's kind and its set are.
+
+At `c9a45fd` this package names no set and fits no answer: the amendment
+above of 2026-12-02 says so under "What is unchanged", and leaves "How the
+package carries a host's sets, or the sets a client supports, to riddler"
+undecided. A host whose documents carry a kind of its own and which exports
+only `present/1` is handed, from riddler 0.10.0, the `unsupported_elements`
+waiting answer for any screen showing that kind unless it names its set
+itself. Two further gaps are in the code at `c9a45fd`: a host's component is
+called with `element`, `moves`, `findings`, `finding_text` and `blocked_by`
+and no `id_prefix` (the private `host_component/2` in
+`lib/riddler_live_view/components.ex`), so the ids it derives cannot follow
+the Journey's; and `RiddlerLiveView.Components.frame/1` draws above the
+elements every finding that names no question of the package's own kinds
+(the private `question_keys/1` in the same file), so a finding naming an
+element of a host's kind is drawn there and again by the host's component,
+which is handed every finding.
+
+### What the record now decides
+
+**The Journey names the sets it draws, then the host's.** On every present
+and re-present `RiddlerLiveView.Journey` names, in this order, the package's
+own sets, `riddler.screens/1` and `riddler.screens/2`, a module attribute of
+the package, and then the name each module in its `sets` assign answers from
+its `name/0`. `sets` is an assign beside `components`, a list of modules
+implementing `Riddler.Screens.TypeSet`, `[]` by default; a `sets` that is not
+a list of loaded modules exporting `name/0` raises `ArgumentError` when the
+component mounts, as the host's wiring. The package reads the names alone; it
+passes no set module to riddler, which is the host's to do.
+
+**Which call fits each answer.** Where the host's module exports
+`present/2`, the host fits every answer; where it does not, the package fits
+it with `Riddler.Journey.fit/2` over the same names:
+
+| The answer drawn | The host exports `present/2` | The host exports `present/1` only |
+|---|---|---|
+| on mount, on a refresh and on a retry | `present/2`'s, called with `%{"supports" => names}` in place of `present/1`, drawn as the host answered it | `present/1`'s, fitted |
+| after a submit or a back that `submit/2` or `back/2` answers `{:ok, answer}` | `present/2`'s, the host asked again once the step answers; the step's own answer is not drawn | the step's answer, fitted |
+| on a re-present | the `re_present` function's, called with a draft that carries `"supports"`, drawn as the function answered it | the function's answer, fitted, with the same draft |
+
+`Riddler.Journey.fit/2` knows riddler's own sets alone, so an element of a
+host's kind in an answer the package fits is the `unsupported_elements`
+refusal, whatever `sets` holds. A host whose documents carry its own kinds
+therefore exports `present/2`, as rd-ADR-0005's Amendment above says. The
+access check is asked as before: `:present` after `present/1` or
+`present/2` answers on mount, on a refresh and on a retry, and before a
+re-present; `present/2` asked after a step follows the `:submit` or `:back`
+check of that step, and the scope held is kept. `present/2` asked after a
+step that answers outside its contract keeps what is drawn, and its
+`{:error, :no_such_journey}` draws the one refusal, as `submit/2`'s do.
+
+**The routed refusal is drawn as the waiting answer it is.** A waiting answer
+whose `"reason"` is `"unsupported_elements"` is drawn as any waiting answer
+is (the moduledoc of `RiddlerLiveView.Journey`, "What is drawn"), carrying
+`data-riddler-reason="unsupported_elements"`, and sets no timer, since it
+carries no `"retry_after_ms"`. A re-present that answers it, or whose answer
+fitting turns into it, draws it too; any other waiting answer from a
+re-present keeps what is drawn, as before. A host that names no set of its
+own in `sets` is handed every screen showing its kind as this refusal, by
+riddler where it exports `present/2` and passes the names on, and by
+`fit/2` where it does not: the package never draws such an element without
+its set named.
+
+**A host's component is handed the id prefix.** `elements/1` calls a host's
+component with `element`, `moves`, `findings`, `finding_text`, `blocked_by`
+and `id_prefix`, the prefix every `id` the package's own components derive
+opens on, so a host's kind can derive ids that two Journeys on one page do
+not share.
+
+**A finding that names an element of a host's kind is drawn once.**
+`frame/1` takes the component map as `components`, `%{}` by default, and
+`RiddlerLiveView.Journey` passes it the map `elements/1` is passed. The frame
+draws no finding whose `element_key` is the key of an element of a kind the
+map names: the host's component is handed every finding and draws its own.
+A component map the frame is passed that `elements/1` would refuse raises
+`ArgumentError` there too. Focus still moves to the frame's own first
+finding, else the first finding of the first question of the package's own
+kinds; a finding a host's component draws is not one focus moves to.
+
+### What a host must change
+
+A host whose screens carry a kind of its own puts the set holding it in the
+Journey's `sets` assign and exports `present/2`, passing the names it is
+handed on to `Riddler.Journey.present/3` under `"supports"`, with its set
+under `"sets"`, and its `re_present` function, where it has one, does the
+same with the draft's `"supports"`. A host that does not keeps working for
+every screen of riddler's own kinds, and has a screen showing its kind drawn
+as the waiting refusal. `docs/guides/draw-an-element-of-your-own-kind.md`
+says how, and the release notes carry the change.
+
+### What is unchanged
+
+- Decision 1, but for the sentence of the amendment above of 2026-12-02,
+  "it names no set to riddler and fits no answer", which this entry
+  supersedes: the package still steps nothing and keeps nothing, and fitting
+  is riddler's pure function.
+- Decision 3: every access check is asked where it was.
+- Decision 4: an element whose kind neither the package nor the component
+  map draws is not drawn and blocks the screen's submit; a host's kind
+  reaches that fallback only where riddler presents it, its set named.
+- A screen of riddler's own kinds from a host that exports only `present/1`
+  draws the markup it drew before: the package's names hold every type
+  riddler 0.10.0 presents, so fitting replaces no element of such a screen.
+- No new runtime dependency.
+
+### Worked example
+
+**The branch-library onboarding, the branch map.** The library's host keeps
+its `branch_map` kind in the set `library.onboarding/1` and exports
+`present/2`. Its page embeds the Journey with `sets` naming that set and a
+component map drawing `branch_map`. On mount the component calls
+`present/2` with `%{"supports" => ["riddler.screens/1",
+"riddler.screens/2", "library.onboarding/1"]}`; the host passes the names
+and its set to riddler, which presents the screen as is, and the host's
+component draws the map with ids opening on the Journey's prefix. The staff
+member presses Continue without choosing; the host's own check of the
+map's response refuses the submit with a finding naming the map's key, which the host's component draws beside the
+map and the frame does not draw again. Another page embeds the same Journey
+with no `sets`: `present/2` is called with the package's two names alone,
+riddler answers the `unsupported_elements` waiting answer, and the page
+shows the waiting paragraph and no map.
+
+### What this does not decide
+
+- A focus target for a finding a host's component draws.
+- A core set after `riddler.screens/2`, and when the package names one.
+- What a host's fallback screen in place of the refusal holds.

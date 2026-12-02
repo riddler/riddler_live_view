@@ -362,6 +362,71 @@ defmodule RiddlerLiveView.JourneyTest do
     defdelegate scopes(patron_id), to: PatronAccess
   end
 
+  # A host that exports the optional present/2: it presents where the
+  # Journey is with the sets the component names, its own rating set passed
+  # to riddler beside them, so riddler fits the answer. Every other callback
+  # is RegistrationHost's. It reports the options it is handed.
+  defmodule KindsHost do
+    @behaviour Riddler.Journey.Host
+
+    alias Riddler.Journey
+    alias Riddler.Journey.Scope
+    alias RiddlerLiveView.JourneyTest.RatingKinds
+    alias RiddlerLiveView.JourneyTest.RegistrationHost
+
+    @impl true
+    defdelegate start(path, scope), to: RegistrationHost
+
+    @impl true
+    defdelegate present(journey), to: RegistrationHost
+
+    @impl true
+    def present(journey, opts) do
+      send(self(), {:host, :present_2, journey, opts})
+
+      case Process.get({:misbehave, :present_2}) do
+        {:answer, answer} -> answer
+        nil -> keep_present(journey, opts)
+      end
+    end
+
+    defp keep_present(journey, opts) do
+      case Process.get({:journey, journey}) do
+        nil ->
+          {:error, :no_such_journey}
+
+        engine ->
+          {:ok, scope} = Scope.new("patron", "P-1001")
+          status = with_sets(engine.status, opts)
+          {:ok, answer} = Journey.present(engine.document, status, engine.root)
+          {:ok, scope, answer}
+      end
+    end
+
+    @impl true
+    defdelegate submit(journey, submit), to: RegistrationHost
+
+    @impl true
+    defdelegate back(journey, request), to: RegistrationHost
+
+    # The host's re_present function: the draft's sets, as present/2's.
+    def re_present(journey, draft) do
+      send(self(), {:host, :re_present, journey, draft})
+      engine = Process.get({:journey, journey})
+      held = Map.get(engine.root, "responses", %{})
+      root = Map.put(engine.root, "responses", Map.merge(held, draft["responses"]))
+      status = with_sets(engine.status, Map.take(draft, ["supports"]))
+      Journey.present(engine.document, status, root)
+    end
+
+    defp with_sets({:screen, key}, opts), do: with_sets({:screen, key, %{}}, opts)
+
+    defp with_sets({:screen, key, status_opts}, opts),
+      do: {:screen, key, status_opts |> Map.put("sets", [RatingKinds]) |> Map.merge(opts)}
+
+    defp with_sets(status, _opts), do: status
+  end
+
   setup do
     document = Document.admit(@document, sets: [RatingKinds])
     put_engine("J-1", %{document: document, status: {:screen, "patron_details"}, root: %{}})
@@ -449,7 +514,10 @@ defmodule RiddlerLiveView.JourneyTest do
       assert html =~ "Check it."
 
       set_status("J-1", @rating_status)
-      html = mount_journey(%{unknown_text: "Ask at the desk."}) |> html()
+
+      html =
+        mount_journey(%{host: KindsHost, sets: [RatingKinds], unknown_text: "Ask at the desk."})
+        |> html()
 
       assert html =~ ~s(data-riddler-unknown="rating_question")
       assert html =~ "Ask at the desk."
@@ -614,7 +682,8 @@ defmodule RiddlerLiveView.JourneyTest do
     # Mutation: skip the unknown_kinds/2 check on a submit - goes red.
     test "refuses a screen carrying an element nothing draws" do
       set_status("J-1", @rating_status)
-      socket = mount_journey()
+      socket = mount_journey(%{host: KindsHost, sets: [RatingKinds]})
+      assert html(socket) =~ ~s(data-riddler-unknown="rating_question")
 
       params = %{"riddler-screen" => "branch_rating", "outcome" => "rated", "branch_stars" => "5"}
       refused = event(socket, "submit", params)
@@ -630,7 +699,13 @@ defmodule RiddlerLiveView.JourneyTest do
         Phoenix.HTML.raw("<p class=\"stars\">#{assigns.element["key"]}</p>")
       end
 
-      socket = mount_journey(%{components: %{"rating_question" => stars}})
+      socket =
+        mount_journey(%{
+          host: KindsHost,
+          sets: [RatingKinds],
+          components: %{"rating_question" => stars}
+        })
+
       assert html(socket) =~ ~s(<p class="stars">branch_stars</p>)
       refute html(socket) =~ "data-riddler-unknown"
 
@@ -2009,6 +2084,209 @@ defmodule RiddlerLiveView.JourneyTest do
         end)
 
       assert log =~ "the host's submit/2 answered outside its contract"
+    end
+  end
+
+  describe "the sets the package names" do
+    @package_sets ["riddler.screens/1", "riddler.screens/2"]
+
+    # The rating screen as a host that fits nothing would hand it on: the
+    # library's kind among its elements.
+    defp rating_answer(document) do
+      {:ok, answer} = Riddler.Journey.present(document, @rating_status, %{})
+      answer
+    end
+
+    # A host's component for the rating kind, which draws the findings it
+    # is handed that name its element.
+    defp stars(assigns) do
+      own = Enum.filter(assigns.findings, &(&1["element_key"] == assigns.element["key"]))
+      drawn = Enum.map_join(own, "", &~s(<p data-riddler-finding="#{&1["code"]}"></p>))
+      Phoenix.HTML.raw(~s(<p class="stars">#{assigns.element["key"]}</p>) <> drawn)
+    end
+
+    defp rating_params,
+      do: %{"riddler-screen" => "branch_rating", "outcome" => "rated", "branch_stars" => "5"}
+
+    # Mutation: hand present/2 an empty map in place of the sets - goes red.
+    test "hands a host's present/2 the package's sets, then the host's own, and calls no present/1" do
+      mount_journey(%{host: KindsHost})
+
+      assert_received {:host, :present_2, "J-1", %{"supports" => @package_sets} = opts}
+      assert map_size(opts) == 1
+      refute_received {:host, :present, _journey}
+
+      mount_journey(%{host: KindsHost, sets: [RatingKinds]})
+
+      assert_received {:host, :present_2, "J-1",
+                       %{
+                         "supports" => [
+                           "riddler.screens/1",
+                           "riddler.screens/2",
+                           "library.ratings/1"
+                         ]
+                       }}
+    end
+
+    # Sabotage note (required): a host that names no set of its own never
+    # receives its kind's element unflagged.
+    # Mutation: name every set, the host's own included, though the host names none - goes red.
+    test "a host naming no set of its own is handed its kind's screen as the waiting refusal" do
+      set_status("J-1", @rating_status)
+      socket = mount_journey(%{host: KindsHost, components: %{"rating_question" => &stars/1}})
+      html = html(socket)
+
+      assert html =~ ~s(data-riddler-state="waiting")
+      assert html =~ ~s(data-riddler-reason="unsupported_elements")
+      assert html =~ "One moment."
+      refute html =~ "branch_stars"
+      refute html =~ "<form"
+      assert socket.assigns.retry == nil
+      refute_receive {:phoenix, :send_update, _update}, 20
+
+      drawn =
+        mount_journey(%{
+          host: KindsHost,
+          sets: [RatingKinds],
+          components: %{"rating_question" => &stars/1}
+        })
+
+      assert html(drawn) =~ ~s(<p class="stars">branch_stars</p>)
+    end
+
+    # Mutation: call present/1 where the host exports present/2 - goes red.
+    test "draws a fallback screen a host's present/2 answers in place of the refusal" do
+      set_status("J-1", @rating_status)
+      {:ok, scope} = Scope.new("patron", "P-1001")
+
+      {:ok, fallback} =
+        Riddler.Journey.present(engine("J-1").document, {:screen, "card_pickup"}, %{})
+
+      Process.put({:misbehave, :present_2}, {:answer, {:ok, scope, fallback}})
+
+      html = mount_journey(%{host: KindsHost}) |> html()
+
+      assert html =~ ~s(data-riddler-screen="card_pickup")
+    end
+
+    # Mutation: hand present/1's answer on unfitted - goes red.
+    test "fits present/1's answer to the package's sets, so a host's kind is the refusal" do
+      set_status("J-1", @rating_status)
+
+      html =
+        mount_journey(%{sets: [RatingKinds], components: %{"rating_question" => &stars/1}})
+        |> html()
+
+      assert_received {:host, :present, "J-1"}
+      assert html =~ ~s(data-riddler-reason="unsupported_elements")
+      refute html =~ "branch_stars"
+    end
+
+    # Mutation: draw submit/2's answer unfitted for a host without present/2 - goes red.
+    test "fits a submit's answer for a host without present/2", %{document: document} do
+      socket = mount_journey(%{components: %{"rating_question" => &stars/1}})
+      Process.put({:misbehave, :submit}, {:answer, {:ok, rating_answer(document)}})
+      html = socket |> event("submit", form("details_submitted", @filled)) |> html()
+
+      assert html =~ ~s(data-riddler-reason="unsupported_elements")
+      refute html =~ "branch_stars"
+    end
+
+    # Mutation: draw submit/2's and back/2's own answers where the host exports present/2 - goes red.
+    test "asks a host's present/2 again after a submit and a back, and draws its answer" do
+      socket = mount_journey(%{host: KindsHost})
+      assert_received {:host, :present_2, "J-1", _opts}
+
+      socket = event(socket, "submit", form("details_submitted", @filled))
+
+      assert_received {:host, :submit, "J-1", _submit}
+      assert_received {:host, :present_2, "J-1", %{"supports" => @package_sets}}
+      assert html(socket) =~ ~s(data-riddler-screen="card_pickup")
+
+      {:ok, scope} = Scope.new("patron", "P-1001")
+      Process.put({:misbehave, :present_2}, {:answer, {:ok, scope, %{"state" => "done"}}})
+      back = %{"screen" => "card_pickup", "back" => true, "value" => ""}
+      done = event(socket, "back", back)
+
+      assert_received {:host, :back, "J-1", _request}
+      assert_received {:host, :present_2, "J-1", %{"supports" => @package_sets}}
+      assert html(done) =~ ~s(data-riddler-state="done")
+
+      Process.put({:misbehave, :present_2}, {:answer, {:error, :no_such_journey}})
+      assert html(event(socket, "back", back)) =~ "data-riddler-refused"
+
+      Process.put({:misbehave, :present_2}, {:answer, :card_issued})
+
+      log =
+        capture_log(fn ->
+          kept = event(socket, "back", back)
+          assert kept.assigns.answer == socket.assigns.answer
+        end)
+
+      assert log =~ "the host's present/2 answered outside its contract"
+    end
+
+    # Mutation: leave the sets out of the draft - goes red.
+    test "hands a re-present the package's sets and the host's own in its draft" do
+      socket =
+        mount_journey(%{
+          host: KindsHost,
+          sets: [RatingKinds],
+          re_present: &KindsHost.re_present/2
+        })
+
+      event(socket, "change", form("details_submitted", @filled))
+
+      assert_received {:host, :re_present, "J-1",
+                       %{
+                         "screen" => "patron_details",
+                         "supports" => [
+                           "riddler.screens/1",
+                           "riddler.screens/2",
+                           "library.ratings/1"
+                         ]
+                       }}
+    end
+
+    # Mutation: draw re_present's answer unfitted for a host without present/2 - goes red.
+    test "fits a re-present's answer for a host without present/2, and draws the refusal as waiting",
+         %{document: document} do
+      socket = mount_journey(%{re_present: &RegistrationHost.re_present/2})
+      Process.put({:misbehave, :re_present}, {:answer, {:ok, rating_answer(document)}})
+      html = socket |> event("change", form("details_submitted", @filled)) |> html()
+
+      assert html =~ ~s(data-riddler-reason="unsupported_elements")
+      refute html =~ "branch_stars"
+    end
+
+    # Mutation: hand the frame no component map, so it draws a host kind's finding too - goes red.
+    test "draws a host kind's finding once, through the host's component" do
+      set_status("J-1", @rating_status)
+
+      socket =
+        mount_journey(%{
+          host: KindsHost,
+          sets: [RatingKinds],
+          components: %{"rating_question" => &stars/1}
+        })
+
+      finding = %{
+        "code" => "response.required",
+        "element_key" => "branch_stars",
+        "message" => "m"
+      }
+
+      Process.put({:misbehave, :submit}, {:answer, {:error, [finding]}})
+      html = socket |> event("submit", rating_params()) |> html()
+
+      assert [_once] = Regex.scan(~r/data-riddler-finding="response.required"/, html)
+    end
+
+    # Mutation: accept any :sets assign without checking it - goes red.
+    test "raises ArgumentError for a sets assign that is not a list of set modules" do
+      for sets <- [RatingKinds, [:not_a_set_module], ["library.ratings/1"], [nil]] do
+        assert_raise ArgumentError, ~r/:sets/, fn -> mount_journey(%{sets: sets}) end
+      end
     end
   end
 end

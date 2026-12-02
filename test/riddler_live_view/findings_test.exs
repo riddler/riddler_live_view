@@ -331,6 +331,42 @@ defmodule RiddlerLiveView.FindingsTest do
       assert html =~ ~r{</span>\s*<div class="riddler-elements"}s
     end
 
+    # Mutation: hand no host kind's key on as a question's, so the frame draws its finding too - goes red.
+    test "leaves a finding naming an element of a kind the component map names to the host's component" do
+      branch = %{"type" => "branch_map", "key" => "pickup_branch"}
+      screen = %{@screen | "elements" => [@email, branch, @continue]}
+
+      findings = [
+        finding("response.required", "pickup_branch"),
+        finding("submit.missing_field", nil)
+      ]
+
+      assigns = %{
+        screen: screen,
+        findings: findings,
+        components: %{"branch_map" => fn _assigns -> "" end}
+      }
+
+      html =
+        rendered_to_string(~H"""
+        <Components.frame screen={@screen} findings={@findings} components={@components}>
+          <span>the elements</span>
+        </Components.frame>
+        """)
+
+      assert [[only, _]] = finding_paragraphs(html)
+      assert only =~ ~s( data-riddler-finding="submit.missing_field")
+      assert [_, _] = screen |> frame_html(findings) |> finding_paragraphs()
+
+      assert_raise ArgumentError, ~r/names "text_question"/, fn ->
+        assigns = %{assigns | components: %{"text_question" => fn _assigns -> "" end}}
+
+        rendered_to_string(~H"""
+        <Components.frame screen={@screen} components={@components}>x</Components.frame>
+        """)
+      end
+    end
+
     # Mutation: drop aria-describedby={@described_by} from the frame's section - goes red.
     test "names its own findings as the section's description, and none where it draws none" do
       html =

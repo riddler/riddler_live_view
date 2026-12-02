@@ -17,7 +17,10 @@ Journey is, and it asks your access module whether the visitor may see it.
 Both are riddler's behaviours:
 
 - `Riddler.Journey.Host`, four callbacks: `start/2`, `present/1`, `submit/2`
-  and `back/2`. The component calls `present/1`, `submit/2` and `back/2`.
+  and `back/2`. The component calls `present/1`, `submit/2` and `back/2`,
+  and the optional fifth, `present/2`, in place of `present/1` where your
+  host exports it, as [Draw an element of your own
+  kind](draw-an-element-of-your-own-kind.md) says.
 - `Riddler.Journey.Access`, whose `member?/2` says whether an actor belongs to
   a scope.
 
@@ -236,9 +239,11 @@ and the component asks it each time the form changes:
 />
 ```
 
-The draft is `%{"screen" => key, "responses" => responses}`: the screen
-drawn, and the responses a submit of the form would carry, built the same way,
-with every secret question left out. Answer as your `present/1` would, for
+The draft is `%{"screen" => key, "responses" => responses, "supports" =>
+names}`: the screen drawn, the responses a submit of the form would carry,
+built the same way, with every secret question left out, and the names of
+the sets of element types the component draws. Answer as your `present/1`
+would, or your `present/2` with the draft's `"supports"`, for
 where the Journey is with the draft's responses beside the ones already given,
 and keep nothing:
 
