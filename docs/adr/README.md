@@ -2,7 +2,7 @@
 
 | # | Decision | Status |
 |---|---|---|
-| [0001](0001-what-the-package-is.md) | RiddlerLiveView renders what Riddler presents, owns no state and steps nothing | proposed |
+| [0001](0001-what-the-package-is.md) | RiddlerLiveView renders what Riddler presents, owns no state and steps nothing | accepted |
 
 New ADRs: next number, the sections riddler's records carry (Context,
 Decision, Consequences, and the typespecs and worked-example section). Pick

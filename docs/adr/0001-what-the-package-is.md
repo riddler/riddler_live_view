@@ -1,6 +1,6 @@
 # ADR-0001: RiddlerLiveView renders what Riddler presents, owns no state and steps nothing
 
-Status: proposed
+Status: accepted (2026-12-02, riddler_live_view 0.1.0)
 
 That the contract for who may see and step a Journey
 lives in `riddler` and that this package consumes it; that a renderer asks
@@ -481,7 +481,7 @@ parts written "at `proposed`", and says the code it describes is not on
 
 ## Amendment, 2026-11-27: the Journey re-presents a screen for the visitor's unsent typing, through a function the host supplies
 
-Status: proposed
+Status: accepted (2026-12-02, riddler_live_view 0.2.0)
 
 That `RiddlerLiveView.Journey` gains a re-present hook of its own, released
 in 0.2.0, with riddler unchanged, was ruled by the operator, 2026-11-27. The
@@ -689,7 +689,7 @@ text's `style`; the floor is 0.9. No line above is edited.
 
 ## Amendment, 2026-12-02: a group and a row are drawn where riddler presents them, with their elements inside
 
-Status: proposed
+Status: accepted (2026-12-02, riddler_live_view 0.3.0)
 
 That the layout vocabulary is two containers, `group` and `row`, a card
 being a style of `group`, and that `align`, `justify` and `weight` are
@@ -863,7 +863,7 @@ button, drawn as before.
 
 ## Amendment, 2026-12-02: the Journey names the sets it draws on every present, and a host's kind reaches it through the host's set
 
-Status: proposed
+Status: accepted (2026-12-02, riddler_live_view 0.3.0)
 
 That `Riddler.Journey.present/3` takes the sets a client supports in its
 options, that `Riddler.Journey.Host` gains an optional `present/2`, and that
@@ -1033,7 +1033,7 @@ shows the waiting paragraph and no map.
 
 ## Amendment, 2026-12-02: one opt-in stylesheet lays a row out, and the components stay unstyled without it
 
-Status: proposed
+Status: accepted (2026-12-02, riddler_live_view 0.3.0)
 
 That the package ships one opt-in CSS file a host may import, flexbox for
 rows and the stacking width, nothing else, with the components unchanged
@@ -1074,3 +1074,111 @@ host imports it.
   does"; that stays the host's, and this file is one answer a host may
   take.
 - No new runtime dependency.
+
+---
+
+Noted 2026-12-02. This record and its four amendments that read `proposed`
+move to `accepted`, each Status line flipped in place and nothing else above
+reworded: the record itself, shipped in riddler_live_view 0.1.0; the
+amendment headed "the Journey re-presents a screen for the visitor's unsent
+typing, through a function the host supplies", shipped in 0.2.0; and the
+three amendments of 2026-12-02, "a group and a row are drawn where riddler
+presents them, with their elements inside", "the Journey names the sets it
+draws on every present, and a host's kind reaches it through the host's set"
+and "one opt-in stylesheet lays a row out, and the components stay unstyled
+without it", shipped in 0.3.0. The record's row in `docs/adr/README.md`
+reads accepted with it. The flip was decided by the conductor under a
+standing consent, 2026-12-02.
+
+Every claim was re-verified at `b7c60c8`, the commit tagged `v0.3.0` and
+published on Hex as riddler_live_view 0.3.0, which is `main`; `v0.1.0`
+(`75dcd42`) and `v0.2.0` (`ec5aa2b`) are its ancestors. The code halves are
+on `main`: the re-present at `bdbc268` and `4fdf8a5`, the group and the row
+at `e052a58` and `c9a45fd`, the sets at `f56949b`, the stylesheet at
+`ffdfa7f`. The suite is green there, locally and in CI. What was read:
+
+- The record's decisions: `RiddlerLiveView.Journey` raises `ArgumentError`
+  for a missing access module and draws one refusal, the same for a Journey
+  that does not exist and one that is not the actor's
+  (`RiddlerLiveView.Journey.update/2` and its private `present/1`); one
+  function component per kind riddler presents, in
+  `RiddlerLiveView.Components`; the unknown-kind fallback and the component
+  map (`RiddlerLiveView.Components.unknown_kinds/2`); plain semantic markup
+  with `data-riddler-*` attributes and no framework class; the
+  accessibility suite in `test/riddler_live_view/accessibility_test.exs`;
+  progress drawn only where the answer carries it
+  (`RiddlerLiveView.Components.frame/1`); `deps/0` in `mix.exs` naming
+  `riddler` and `phoenix_live_view` alone at runtime. The Context's cites
+  at `6c2f36b` and of riddler at `v0.8.0` read as quoted.
+- The re-present: the `re_present` assign and its wiring check, no
+  `phx-change` without it, the draft built as a submit's responses with
+  every secret question left out, the draft's values drawn in the
+  questions, the `:present` check before the hook, the log line naming the
+  hook, and no `phx-debounce` (`RiddlerLiveView.Journey.handle_event/3` for
+  `"change"`). Its worked example is the suite's, in
+  `test/riddler_live_view/journey_test.exs`, "a re-present". riddler's guide
+  "Post a submit" at `v0.9.0`, "Put the steps together", presents the
+  screen with the context alone, as quoted.
+- The group and the row: `RiddlerLiveView.Components.group/1` and
+  `row/1`, the markup of the amendment's table, `data-riddler-weight` on an
+  element's own markup, the tree walked by `unknown_kinds/2`, `frame/1` and
+  the Journey's submit, draft and shape check, each container's elements
+  keyed, and a component map naming either refused. The worked example
+  was run against riddler 0.10.0: presented with `riddler.screens/2`, the
+  card is a `fieldset` with `data-riddler-style="card"` and the legend
+  "Name on your card, Ada", the row carries `data-riddler-align="start"` and
+  `data-riddler-justify="space_between"`, the two questions carry weights 1
+  and 2, and no `tabindex` above zero is drawn; presented naming no set, the
+  screen is a heading with the title, the two questions, the text and the
+  button. The cites of riddler at `dc97f4d`, an ancestor of its `main`
+  that changes no code after `v0.10.0`, hold: the private `admit_weight/2`
+  in `lib/riddler/screens/document.ex` and `unweighted/1` in
+  `lib/riddler/journey.ex`.
+- The sets: the package's two names in a module attribute, then each
+  module of the `sets` assign by its `name/0`; `present/2` called where the
+  host exports it, before and after a step, and `Riddler.Journey.fit/2`
+  otherwise; the `unsupported_elements` waiting answer drawn with no timer;
+  a host's component handed `id_prefix`; `frame/1` taking `components` and
+  drawing no finding a host's component draws
+  (`RiddlerLiveView.Journey`'s private `ask_present/1`, `fitted/3` and
+  `re_read/1`, `RiddlerLiveView.Components.frame/1`). The guide
+  `docs/guides/draw-an-element-of-your-own-kind.md` says what a host
+  changes, and the release notes for 0.3.0 in `CHANGELOG.md` carry it.
+- The stylesheet: `priv/static/riddler_live_view.css` holds the rules of
+  the amendment's table and nothing else, `package/0` in `mix.exs` ships
+  `priv`, and `docs/guides/render-a-journey.md`, "Style it", says how a
+  host imports it.
+
+Sentences that no longer hold as written, each superseded by a dated entry
+above, flipped as superseded and not reworded:
+
+- Decision 2's "asks `Riddler.Journey.Access.check/4` before each of them"
+  and the first row of Decision 3's table, before a start: the Note of
+  2026-12-01 that begins "Two sentences of this record do not hold".
+- The Consequences bullet "0.8.0 or later": that Note sets the floor at
+  0.9, and the amendment of 2026-12-02 on a group and a row records that
+  `mix.exs` now requires `~> 0.10`.
+- Decision 5's "the package ships no stylesheet", and the amendment on a
+  group and a row's "What is unchanged" bullet "no stylesheet is shipped":
+  the amendment "one opt-in stylesheet lays a row out", which keeps
+  Decision 5 for the components and ships one file beside them.
+- The re-present amendment's sentence that a typed PIN may be cleared when
+  a re-present reveals or hides an element above the secret question: the
+  Note of 2026-12-01 that begins "The amendment above headed".
+- The re-present amendment's draft of `"screen"` and `"responses"`, its
+  sentence that a waiting answer from the hook keeps what is drawn, and its
+  "What is unchanged" bullet on `Riddler.Journey.Host`'s four callbacks:
+  the amendment on the sets, which adds the draft's `"supports"`, draws the
+  `unsupported_elements` waiting answer from a re-present, and records the
+  host's optional `present/2`.
+- The amendment on a group and a row's "it names no set to riddler and
+  fits no answer": the amendment on the sets, which names that sentence.
+
+Sentences read, not changed: the record's opening says it is written before
+any component it describes and that nothing below is citable from `lib/`
+until the code lands; each of the four amendments says its parts were
+written at `proposed` and that the code it describes is not on `main`; and
+the Note of 2026-11-27 above says the record's own Status stays proposed.
+Each was true when it was written; the code is on `main` at the commits
+named above, and the record and its amendments now read accepted, by this
+note.
